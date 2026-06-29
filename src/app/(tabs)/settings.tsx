@@ -194,7 +194,7 @@ export default function SettingsScreen() {
       </View>
 
       {/* Version */}
-      <Text style={styles.version}>Hydra v1.0.0</Text>
+      <Text style={styles.version}>Hydra v1.0.1</Text>
 
       {/* Sleep Edit Modal */}
       <Modal

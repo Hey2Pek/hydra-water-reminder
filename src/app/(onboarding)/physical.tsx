@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
-  TextInput, ScrollView, Dimensions,
+  TextInput, ScrollView, Dimensions, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { colors } from '../../design-system/theme/colors';
@@ -40,110 +40,116 @@ export default function PhysicalScreen() {
   };
 
   return (
-    <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={styles.container}
-      keyboardShouldPersistTaps="handled"
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.step}>01 / 05</Text>
-        <Text style={styles.title}>Sizin hakkınızda</Text>
-        <Text style={styles.subtitle}>
-          Bu bilgileri ideal günlük su tüketiminizi hesaplamak için kullanacağız.
-        </Text>
-      </View>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+      >
+        {/* Header */}
+        <View style={styles.header}>
+          <Text style={styles.step}>01 / 05</Text>
+          <Text style={styles.title}>Sizin hakkınızda</Text>
+          <Text style={styles.subtitle}>
+            Bu bilgileri ideal günlük su tüketiminizi hesaplamak için kullanacağız.
+          </Text>
+        </View>
 
-      {/* Gender Selector */}
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>CİNSİYET</Text>
-        <View style={styles.genderRow}>
-          {genderOptions.map((opt) => (
-            <TouchableOpacity
-              key={opt.value}
-              style={[
-                styles.genderCard,
-                gender === opt.value && styles.genderCardActive,
-              ]}
-              onPress={() => setGender(opt.value)}
-              activeOpacity={0.7}
-            >
-              <Text
+        {/* Gender Selector */}
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>CİNSİYET</Text>
+          <View style={styles.genderRow}>
+            {genderOptions.map((opt) => (
+              <TouchableOpacity
+                key={opt.value}
                 style={[
-                  styles.genderText,
-                  gender === opt.value && styles.genderTextActive,
+                  styles.genderCard,
+                  gender === opt.value && styles.genderCardActive,
                 ]}
+                onPress={() => setGender(opt.value)}
+                activeOpacity={0.7}
               >
-                {opt.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
+                <Text
+                  style={[
+                    styles.genderText,
+                    gender === opt.value && styles.genderTextActive,
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
-      </View>
 
-      {/* Age */}
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>YAŞ</Text>
-        <View style={styles.inputContainer}>
-          <TextInput
-            style={styles.input}
-            value={age}
-            onChangeText={setAge}
-            placeholder="25"
-            placeholderTextColor={colors.textTertiary}
-            keyboardType="number-pad"
-            maxLength={3}
-          />
-          <Text style={styles.inputUnit}>yaş</Text>
+        {/* Age */}
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>YAŞ</Text>
+          <View style={styles.inputContainer}>
+            <TextInput
+              style={styles.input}
+              value={age}
+              onChangeText={setAge}
+              placeholder="25"
+              placeholderTextColor={colors.textTertiary}
+              keyboardType="number-pad"
+              maxLength={3}
+            />
+            <Text style={styles.inputUnit}>yaş</Text>
+          </View>
         </View>
-      </View>
 
-      {/* Weight */}
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>KİLO</Text>
-        <View style={styles.inputContainer}>
-          <TextInput
-            style={styles.input}
-            value={weight}
-            onChangeText={setWeight}
-            placeholder="70"
-            placeholderTextColor={colors.textTertiary}
-            keyboardType="decimal-pad"
-            maxLength={5}
-          />
-          <Text style={styles.inputUnit}>kg</Text>
+        {/* Weight */}
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>KİLO</Text>
+          <View style={styles.inputContainer}>
+            <TextInput
+              style={styles.input}
+              value={weight}
+              onChangeText={setWeight}
+              placeholder="70"
+              placeholderTextColor={colors.textTertiary}
+              keyboardType="decimal-pad"
+              maxLength={5}
+            />
+            <Text style={styles.inputUnit}>kg</Text>
+          </View>
         </View>
-      </View>
 
-      {/* Height */}
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>BOY</Text>
-        <View style={styles.inputContainer}>
-          <TextInput
-            style={styles.input}
-            value={heightVal}
-            onChangeText={setHeightVal}
-            placeholder="175"
-            placeholderTextColor={colors.textTertiary}
-            keyboardType="number-pad"
-            maxLength={3}
-          />
-          <Text style={styles.inputUnit}>cm</Text>
+        {/* Height */}
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>BOY</Text>
+          <View style={styles.inputContainer}>
+            <TextInput
+              style={styles.input}
+              value={heightVal}
+              onChangeText={setHeightVal}
+              placeholder="175"
+              placeholderTextColor={colors.textTertiary}
+              keyboardType="number-pad"
+              maxLength={3}
+            />
+            <Text style={styles.inputUnit}>cm</Text>
+          </View>
         </View>
-      </View>
 
-      {/* Continue */}
-      <View style={styles.footer}>
-        <TouchableOpacity
-          style={[styles.button, !canContinue && styles.buttonDisabled]}
-          onPress={handleContinue}
-          disabled={!canContinue}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.buttonText}>Devam Et</Text>
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
+        {/* Continue */}
+        <View style={styles.footer}>
+          <TouchableOpacity
+            style={[styles.button, !canContinue && styles.buttonDisabled]}
+            onPress={handleContinue}
+            disabled={!canContinue}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.buttonText}>Devam Et</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -155,7 +161,7 @@ const styles = StyleSheet.create({
   container: {
     paddingHorizontal: spacing.lg,
     paddingTop: height * 0.08,
-    paddingBottom: spacing.xxl,
+    paddingBottom: 120,
   },
   header: {
     marginBottom: spacing.xl,

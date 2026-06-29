@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
-  TextInput, ScrollView, Dimensions,
+  TextInput, ScrollView, Dimensions, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { colors } from '../../design-system/theme/colors';
@@ -32,84 +32,90 @@ export default function LocationScreen() {
   };
 
   return (
-    <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={styles.container}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={styles.header}>
-        <Text style={styles.step}>04 / 05</Text>
-        <Text style={styles.title}>Yaşadığınız şehir</Text>
-        <Text style={styles.subtitle}>
-          İklim, hidrasyon ihtiyacınızı doğrudan etkiler. Günlük hedefinizi düzenlemek için yerel hava durumu verilerini kullanacağız.
-        </Text>
-      </View>
-
-      {/* Search/Custom Input */}
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>ŞEHRİNİZİ YAZIN</Text>
-        <TextInput
-          style={styles.searchInput}
-          value={customCity}
-          onChangeText={(text) => {
-            setCustomCity(text);
-            setCity(''); // deselect popular city when typing
-          }}
-          placeholder="Örn. İstanbul, Ankara, İzmir..."
-          placeholderTextColor={colors.textTertiary}
-          autoCorrect={false}
-        />
-      </View>
-
-      {/* Popular cities */}
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>VEYA SEÇİN</Text>
-        <View style={styles.citiesGrid}>
-          {popularCities.map((c) => (
-            <TouchableOpacity
-              key={c}
-              style={[
-                styles.cityChip,
-                city === c && styles.cityChipActive,
-              ]}
-              onPress={() => {
-                setCity(c);
-                setCustomCity('');
-              }}
-              activeOpacity={0.7}
-            >
-              <Text
-                style={[
-                  styles.cityText,
-                  city === c && styles.cityTextActive,
-                ]}
-              >
-                {c}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
-
-      {/* Info Card */}
-      <View style={styles.infoCard}>
-        <Text style={styles.infoTitle}>Neden buna ihtiyacımız var?</Text>
-        <Text style={styles.infoText}>
-          İstanbul'da 35°C derecelik sıcak bir gün, vücudunuzun terleme yoluyla önemli ölçüde daha fazla su kaybettiği anlamına gelir.
-          Sıcak veya kuru günlerde günlük su hedefinizi otomatik olarak artıracağız.
-        </Text>
-      </View>
-
-      <TouchableOpacity
-        style={[styles.button, !selectedCity && styles.buttonDisabled]}
-        onPress={handleContinue}
-        disabled={!selectedCity}
-        activeOpacity={0.8}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        keyboardDismissMode="interactive"
       >
-        <Text style={styles.buttonText}>Devam Et</Text>
-      </TouchableOpacity>
-    </ScrollView>
+        <View style={styles.header}>
+          <Text style={styles.step}>04 / 05</Text>
+          <Text style={styles.title}>Yaşadığınız şehir</Text>
+          <Text style={styles.subtitle}>
+            İklim, hidrasyon ihtiyacınızı doğrudan etkiler. Günlük hedefinizi düzenlemek için yerel hava durumu verilerini kullanacağız.
+          </Text>
+        </View>
+
+        {/* Search/Custom Input */}
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>ŞEHRİNİZİ YAZIN</Text>
+          <TextInput
+            style={styles.searchInput}
+            value={customCity}
+            onChangeText={(text) => {
+              setCustomCity(text);
+              setCity(''); // deselect popular city when typing
+            }}
+            placeholder="Örn. İstanbul, Ankara, İzmir..."
+            placeholderTextColor={colors.textTertiary}
+            autoCorrect={false}
+          />
+        </View>
+
+        {/* Popular cities */}
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>VEYA SEÇİN</Text>
+          <View style={styles.citiesGrid}>
+            {popularCities.map((c) => (
+              <TouchableOpacity
+                key={c}
+                style={[
+                  styles.cityChip,
+                  city === c && styles.cityChipActive,
+                ]}
+                onPress={() => {
+                  setCity(c);
+                  setCustomCity('');
+                }}
+                activeOpacity={0.7}
+              >
+                <Text
+                  style={[
+                    styles.cityText,
+                    city === c && styles.cityTextActive,
+                  ]}
+                >
+                  {c}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
+        {/* Info Card */}
+        <View style={styles.infoCard}>
+          <Text style={styles.infoTitle}>Neden buna ihtiyacımız var?</Text>
+          <Text style={styles.infoText}>
+            İstanbul'da 35°C derecelik sıcak bir gün, vücudunuzun terleme yoluyla önemli ölçüde daha fazla su kaybettiği anlamına gelir.
+            Sıcak veya kuru günlerde günlük su hedefinizi otomatik olarak artıracağız.
+          </Text>
+        </View>
+
+        <TouchableOpacity
+          style={[styles.button, !selectedCity && styles.buttonDisabled]}
+          onPress={handleContinue}
+          disabled={!selectedCity}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.buttonText}>Devam Et</Text>
+        </TouchableOpacity>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -121,7 +127,7 @@ const styles = StyleSheet.create({
   container: {
     paddingHorizontal: spacing.lg,
     paddingTop: height * 0.08,
-    paddingBottom: spacing.xxl,
+    paddingBottom: 120,
   },
   header: {
     marginBottom: spacing.xl,

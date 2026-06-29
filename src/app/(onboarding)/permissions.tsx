@@ -32,13 +32,24 @@ export default function PermissionsScreen() {
   const setOnboarded = useAppStore((s) => s.setOnboarded);
 
   const handleEnable = async () => {
-    await NotificationManager.requestPermissions();
+    const granted = await NotificationManager.requestPermissions();
     setOnboarded(true);
+    // Start scheduling notifications now that onboarding is complete
+    if (granted) {
+      // Small delay to ensure store has updated isOnboarded before scheduling
+      setTimeout(() => {
+        NotificationManager.scheduleNextReminder();
+      }, 500);
+    }
     router.replace('/(tabs)' as any);
   };
 
   const handleSkip = () => {
     setOnboarded(true);
+    // Even if user skips permission, attempt to schedule (will be no-op if permission denied)
+    setTimeout(() => {
+      NotificationManager.scheduleNextReminder();
+    }, 500);
     router.replace('/(tabs)' as any);
   };
 

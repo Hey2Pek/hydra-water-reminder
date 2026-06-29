@@ -1,7 +1,6 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { useAppStore } from '../../store/useAppStore';
-import { HydrationEngine } from '../ai/hydrationEngine';
 
 // Detect if we are running in the standard Expo Go client
 const isExpoGo = Constants.appOwnership === 'expo';
@@ -31,10 +30,6 @@ export class NotificationManager {
 
   /**
    * Initializes the notification channel on Android.
-   * On standalone builds, the 'water_droplet.wav' sound must be placed in:
-   * Android: android/app/src/main/res/raw/water_droplet.wav
-   * iOS: bundled in the main app bundle.
-   * If missing or on Expo Go, it fallbacks gracefully to the default system sound.
    */
   static async init() {
     if (!Notifications) {
@@ -58,27 +53,28 @@ export class NotificationManager {
       }
     }
 
-    // Setup notification response listener (for chaining)
+    // Setup notification response listener (logging only — no rescheduling)
     this.setupNotificationListeners();
   }
 
   /**
-   * Sets up listeners so that when a notification is received or tapped,
-   * we reschedule the next batch of reminders.
+   * Sets up listeners for foreground notifications and user taps.
+   * IMPORTANT: These do NOT reschedule — that caused a cancel/reschedule
+   * loop that broke background delivery on iOS.
    */
   static setupNotificationListeners() {
     if (this.listenerSetup || !Notifications) return;
     this.listenerSetup = true;
 
-    // When a notification is received while app is in foreground
+    // When a notification is received while app is in foreground — just log
     Notifications.addNotificationReceivedListener(() => {
-      console.log('[NotificationManager] Notification received in foreground — rescheduling.');
-      this.scheduleNextReminder();
+      console.log('[NotificationManager] Notification received in foreground.');
     });
 
-    // When user taps on a notification
+    // When user taps on a notification — reschedule for upcoming hours
     Notifications.addNotificationResponseReceivedListener(() => {
-      console.log('[NotificationManager] User tapped notification — rescheduling.');
+      console.log('[NotificationManager] User tapped notification — rescheduling upcoming reminders.');
+      // Only reschedule when user explicitly taps (returns to app), not on every delivery
       this.scheduleNextReminder();
     });
   }
@@ -123,14 +119,19 @@ export class NotificationManager {
   }
 
   /**
-   * Schedules multiple context-aware hydration notifications
-   * for the upcoming hours. This ensures reminders keep coming
-   * even if the user never opens the app again that day.
+   * Schedules multiple context-aware hydration notifications in one batch.
+   * 
+   * Strategy: Schedule up to 8 future notifications at specific time intervals.
+   * Each one fires once (repeats: false). This works reliably in background
+   * because iOS manages the timers at the system level — no foreground JS needed.
+   * 
+   * This replaces the old "chain" approach where foreground listener would
+   * reschedule after each notification — that breaks when app is backgrounded.
    */
   static async scheduleNextReminder() {
     try {
       if (!Notifications) {
-        console.log('[NotificationManager] Simulated notification scheduling (disabled in Expo Go to avoid SDK 53 push token crash).');
+        console.log('[NotificationManager] Simulated notification scheduling (disabled in Expo Go).');
         return;
       }
 
@@ -143,10 +144,6 @@ export class NotificationManager {
       // If notifications are disabled, Focus Mode is enabled, or user is not onboarded, suspend reminders
       if (!state.notificationsEnabled || state.focusModeEnabled || !state.isOnboarded) {
         console.log('[NotificationManager] Reminders suspended (notifications disabled, Focus Mode active, or Onboarding incomplete).');
-        // Make sure to clear any existing notifications if disabled
-        if (!state.notificationsEnabled) {
-          await Notifications.cancelAllScheduledNotificationsAsync();
-        }
         return;
       }
 
@@ -165,16 +162,22 @@ export class NotificationManager {
       const sleepHour = parseInt(safeBedTime.split(':')[0], 10);
       const currentHour = now.getHours();
 
+      // Handle bedtime — if bedTime is after midnight (e.g., "01:00"), 
+      // convert to compare properly
+      const effectiveSleepHour = sleepHour <= 4 ? sleepHour + 24 : sleepHour;
+      const effectiveCurrentHour = currentHour <= 4 ? currentHour + 24 : currentHour;
+
       // Don't schedule if it's past bedtime
-      if (currentHour >= sleepHour) {
+      if (effectiveCurrentHour >= effectiveSleepHour) {
         console.log('[NotificationManager] Past bedtime — no reminders scheduled.');
         return;
       }
 
-      // Schedule up to 8 reminders at regular intervals
+      // Schedule up to 8 reminders at 60-minute intervals
       const lastLog = todayLogs.length > 0 ? todayLogs[todayLogs.length - 1].timestamp : null;
       const baseInterval = 60; // minutes between reminders (1 hour)
-      const maxReminders = Math.min(8, sleepHour - currentHour); // cap by hours until bed
+      const hoursUntilBed = effectiveSleepHour - effectiveCurrentHour;
+      const maxReminders = Math.min(8, hoursUntilBed);
 
       const messages = [
         'Vücudunuzun suya ihtiyacı var, küçük bir yudum almayı unutma.',
@@ -200,11 +203,14 @@ export class NotificationManager {
           // No drink today — remind in 5 minutes
           delayMinutes = 5;
         } else {
-          // Subsequent reminders at regular intervals
-          delayMinutes = (i === 0 ? 0 : baseInterval * i);
-          if (i > 0 && lastLog) {
+          // Subsequent reminders at regular intervals from now
+          delayMinutes = baseInterval * i;
+          if (lastLog) {
             const minutesSinceLast = (now.getTime() - lastLog) / 60000;
-            delayMinutes = Math.max(baseInterval * (i + 1) - minutesSinceLast, baseInterval * i);
+            const firstDelay = Math.max(baseInterval - minutesSinceLast, 5);
+            delayMinutes = firstDelay + baseInterval * i;
+          } else {
+            delayMinutes = 5 + baseInterval * i;
           }
         }
 
@@ -212,13 +218,17 @@ export class NotificationManager {
 
         // Don't schedule if it would be past bedtime
         const scheduledTime = new Date(now.getTime() + delaySeconds * 1000);
-        if (scheduledTime.getHours() >= sleepHour && sleepHour > currentHour) {
+        const scheduledHour = scheduledTime.getHours();
+        const effectiveScheduledHour = scheduledHour <= 4 ? scheduledHour + 24 : scheduledHour;
+        if (effectiveScheduledHour >= effectiveSleepHour) {
           break;
         }
 
         // Don't schedule more than 12 hours ahead
         if (delaySeconds > 12 * 60 * 60) break;
 
+        // iOS requires minimum 60 seconds for timeInterval triggers
+        const finalDelaySeconds = Math.max(delaySeconds, 60);
         const message = messages[i % messages.length];
 
         try {
@@ -227,17 +237,23 @@ export class NotificationManager {
               title: i === 0 ? 'Yudum Vakti! 💧' : `Su İçme Hatırlatması 💧`,
               body: message,
               sound: true,
-              priority: Notifications.AndroidNotificationPriority.MAX,
-              vibrate: [0, 250, 250, 250],
+              ...(Platform.OS === 'android' && {
+                priority: Notifications.AndroidNotificationPriority?.MAX,
+                vibrate: [0, 250, 250, 250],
+              }),
               data: { type: 'reminder', index: i },
             },
             trigger: {
               type: 'timeInterval',
-              seconds: Math.max(delaySeconds, 60), // minimum 60 seconds
-              channelId: this.CHANNEL_ID,
+              seconds: finalDelaySeconds,
+              repeats: false,
+              ...(Platform.OS === 'android' && {
+                channelId: this.CHANNEL_ID,
+              }),
             } as any,
           });
           scheduledCount++;
+          console.log(`[NotificationManager] Scheduled reminder ${i}: ${finalDelaySeconds}s from now (${Math.round(finalDelaySeconds / 60)}min)`);
         } catch (err) {
           console.warn(`[NotificationManager] Failed to schedule reminder ${i}:`, err);
         }
@@ -249,4 +265,3 @@ export class NotificationManager {
     }
   }
 }
-
