@@ -10,7 +10,7 @@ const { width } = Dimensions.get('window');
 const BAR_MAX_HEIGHT = 120;
 
 export default function AnalyticsScreen() {
-  const { history, consumed, dailyGoal } = useAppStore();
+  const { history, consumed, dailyGoal, baseGoal, todayBeverageLogs, todayExerciseLogs } = useAppStore();
 
   const consistencyScore = useMemo(() => {
     const allDays = [...history, { consumed, goal: dailyGoal }];
@@ -190,6 +190,33 @@ export default function AnalyticsScreen() {
             : 'Uyandıktan hemen sonra bir bardak su içmeyi deneyin — bu metabolizmanızı hızlandırmaya yardımcı olur.'}
         </Text>
       </View>
+
+      {/* Today's Dynamic Goal Breakdown */}
+      {(todayBeverageLogs.length > 0 || todayExerciseLogs.length > 0) && (
+        <View style={styles.breakdownCard}>
+          <Text style={styles.breakdownTitle}>📊 BUGÜNKÜ HEDEF DETAYI</Text>
+          <View style={styles.breakdownRow}>
+            <Text style={styles.breakdownLabel}>Baz Hedef</Text>
+            <Text style={styles.breakdownValue}>{baseGoal} ml</Text>
+          </View>
+          {todayBeverageLogs.map((log) => (
+            <View key={log.id} style={styles.breakdownRow}>
+              <Text style={styles.breakdownLabel}>{log.emoji} {log.beverageName}{log.quantity > 1 ? ` ×${log.quantity}` : ''}</Text>
+              <Text style={styles.breakdownValuePositive}>+{log.waterCompensation} ml</Text>
+            </View>
+          ))}
+          {todayExerciseLogs.map((log) => (
+            <View key={log.id} style={styles.breakdownRow}>
+              <Text style={styles.breakdownLabel}>{log.emoji} {log.exerciseName} ({log.durationMinutes}dk)</Text>
+              <Text style={styles.breakdownValuePositive}>+{log.waterCompensation} ml</Text>
+            </View>
+          ))}
+          <View style={[styles.breakdownRow, styles.breakdownTotal]}>
+            <Text style={styles.breakdownLabelBold}>Toplam Hedef</Text>
+            <Text style={styles.breakdownValueBold}>{dailyGoal} ml</Text>
+          </View>
+        </View>
+      )}
     </ScrollView>
   );
 }
@@ -416,5 +443,67 @@ const styles = StyleSheet.create({
     fontSize: typography.sizes.caption,
     color: colors.textSecondary,
     lineHeight: 20,
+  },
+
+  // ── Breakdown Card ──
+  breakdownCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    marginTop: spacing.xl,
+  },
+  breakdownTitle: {
+    fontFamily: typography.family.primary,
+    fontSize: 11,
+    color: colors.textTertiary,
+    letterSpacing: 2,
+    fontWeight: typography.weights.semiBold as any,
+    marginBottom: spacing.md,
+  },
+  breakdownRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  breakdownTotal: {
+    borderBottomWidth: 0,
+    marginTop: spacing.xs,
+    paddingTop: spacing.sm,
+    borderTopWidth: 2,
+    borderTopColor: colors.primary,
+  },
+  breakdownLabel: {
+    fontFamily: typography.family.primary,
+    fontSize: typography.sizes.caption,
+    color: colors.textSecondary,
+  },
+  breakdownLabelBold: {
+    fontFamily: typography.family.primary,
+    fontSize: typography.sizes.body,
+    color: colors.textPrimary,
+    fontWeight: typography.weights.semiBold as any,
+  },
+  breakdownValue: {
+    fontFamily: typography.family.heading,
+    fontSize: typography.sizes.caption,
+    color: colors.textPrimary,
+    fontWeight: typography.weights.medium as any,
+  },
+  breakdownValuePositive: {
+    fontFamily: typography.family.heading,
+    fontSize: typography.sizes.caption,
+    color: colors.secondary,
+    fontWeight: typography.weights.semiBold as any,
+  },
+  breakdownValueBold: {
+    fontFamily: typography.family.heading,
+    fontSize: typography.sizes.h3,
+    color: colors.primary,
+    fontWeight: typography.weights.bold as any,
   },
 });

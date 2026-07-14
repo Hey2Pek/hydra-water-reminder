@@ -107,7 +107,38 @@ export default function EngineInfoScreen() {
           ]}
         />
 
-        {/* Section 4: Biyoritim Dağılımı */}
+        {/* Section 4: İçecek Telafi Sistemi */}
+        <InfoSection
+          emoji="☕"
+          title="İçecek Telafi Sistemi"
+          desc="Kafeinli ve alkollü içeceklerin diüretik etkisini dengelemek için gereken ek su miktarı."
+          details={[
+            "Filtre Kahve: Yüksek kafein (95-165mg) nedeniyle fincan başına +80ml ek su gerektirir.",
+            "Siyah Çay: Orta seviye kafein (40-70mg). Bardak başına +40ml eklenir. Düzenli tüketimde tolerans gelişir.",
+            "Yeşil Çay / Matcha: Hafif-orta diüretik etki. +30-40ml telafi yeterlidir.",
+            "Enerji İçeceği: Yüksek kafein + şeker kombinasyonu güçlü diüretik yaratır. +100ml eklenir.",
+            "Bira: Alkol vasopressin hormonunu baskılar. Bardak başına +120ml su eklenir.",
+            "Şarap: %13 ABV ile net ~100ml sıvı kaybı. +150ml telafi önerilir.",
+            "Sert İçki (Rakı, Viski): En güçlü diüretik etki. Kadeh başına +200ml gerekir.",
+            "Süt ve Meyve Suyu: Diüretik etkisi yok — hatta süt suydan bile daha iyi hidrate eder."
+          ]}
+        />
+
+        {/* Section 5: Dinamik Hedef */}
+        <InfoSection
+          emoji="🎯"
+          title="Dinamik Günlük Hedef"
+          desc="Hedefiniz gün içinde tükettiğiniz içecekler ve yaptığınız egzersizlerle otomatik olarak güncellenir."
+          details={[
+            "Baz Hedef: Onboarding sırasında fiziksel özelliklerinize ve yaşam tarzınıza göre hesaplanan sabit başlangıç değeri.",
+            "İçecek Etkisi: Gün içinde kaydettiğiniz her kafeinli veya alkollü içecek, hedefinize bilimsel olarak hesaplanmış bir telafi miktarı ekler.",
+            "Egzersiz Etkisi: Spor türüne göre (koşu, yüzme, yoga vb.) dakika başına farklı oranlarda ek su ihtiyacı hesaplanır.",
+            "Anlık Güncelleme: Bir içecek veya egzersiz kaydettiğinizde hedefiniz anında güncellenir ve kalan su miktarınız yeniden dağıtılır.",
+            "Gün Sonu Sıfırlama: Yeni gün başladığında hedefiniz baz değerine döner ve sıfırdan başlar."
+          ]}
+        />
+
+        {/* Section 6: Biyoritim Dağılımı */}
         <InfoSection
           emoji="🧠"
           title="Kronobiyolojik Zamanlama"

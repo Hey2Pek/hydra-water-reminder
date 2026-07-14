@@ -1,4 +1,4 @@
-import type { UserProfile } from '../../store/useAppStore';
+import type { UserProfile, BeverageLog, ExerciseLog } from '../../store/useAppStore';
 
 // ─── Types ──────────────────────────────────────────────────
 interface ContextData {
@@ -235,7 +235,9 @@ export class HydrationEngine {
   ): { time: Date; message: string } {
     const now = new Date();
     const safeBedTime = bedTime || '23:00';
+    const safeWakeTime = wakeUpTime || '07:00';
     const sleepHour = parseInt(safeBedTime.split(':')[0], 10);
+    const wakeHour = parseInt(safeWakeTime.split(':')[0], 10);
 
     // If no drink today, suggest right now
     if (!lastDrinkTimestamp) {
@@ -261,9 +263,17 @@ export class HydrationEngine {
 
     const nextTime = new Date(lastDrink.getTime() + intervalMinutes * 60000);
 
-    // Don't suggest close to bedtime
+    // Don't suggest close to bedtime — handle overnight schedules properly
     const currentHour = now.getHours();
-    if (currentHour >= sleepHour - 1) {
+    // Normalize hours for overnight schedules (e.g., bedTime=01:00)
+    const effectiveCurrentHour = (sleepHour <= wakeHour && currentHour < wakeHour)
+      ? currentHour + 24
+      : currentHour;
+    const effectiveSleepHour = (sleepHour <= wakeHour)
+      ? sleepHour + 24
+      : sleepHour;
+
+    if (effectiveCurrentHour >= effectiveSleepHour - 1) {
       return {
         time: nextTime,
         message: 'Yatma vakti yaklaşıyor. Gerekirse sadece ufak bir yudum alın.',
@@ -281,6 +291,50 @@ export class HydrationEngine {
     const msg = messages[Math.floor(Math.random() * messages.length)];
 
     return { time: nextTime, message: msg };
+  }
+
+  /**
+   * Calculates total water compensation needed for today's beverage logs.
+   */
+  static calculateBeverageCompensation(logs: BeverageLog[]): number {
+    return logs.reduce((sum, log) => sum + log.waterCompensation, 0);
+  }
+
+  /**
+   * Calculates total water compensation needed for today's exercise logs.
+   */
+  static calculateExerciseCompensation(logs: ExerciseLog[]): number {
+    return logs.reduce((sum, log) => sum + log.waterCompensation, 0);
+  }
+
+  /**
+   * Calculates full dynamic goal from base + beverage + exercise compensations.
+   */
+  static calculateFullDynamicGoal(
+    baseGoal: number,
+    beverageLogs: BeverageLog[],
+    exerciseLogs: ExerciseLog[],
+    context?: { temperature: number; humidity: number; steps: number }
+  ): number {
+    let goal = baseGoal;
+    goal += HydrationEngine.calculateBeverageCompensation(beverageLogs);
+    goal += HydrationEngine.calculateExerciseCompensation(exerciseLogs);
+
+    if (context) {
+      if (context.temperature > 28) {
+        goal += (context.temperature - 28) * 50;
+      }
+      if (context.humidity < 30) {
+        goal *= 1.08;
+      } else if (context.humidity < 50) {
+        goal *= 1.03;
+      }
+      if (context.steps > 0) {
+        goal += Math.floor(context.steps / 4000) * 200;
+      }
+    }
+
+    return Math.round(goal);
   }
 
   /**

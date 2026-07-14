@@ -152,6 +152,7 @@ export default function LifestyleScreen() {
       {/* Caffeine & Alcohol */}
       <View style={styles.section}>
         <Text style={styles.sectionLabel}>GÜNLÜK KAFEİN</Text>
+        <Text style={styles.sectionNote}>Bu veriler başlangıç tahmini içindir. Uygulama içinden günlük tüketiıminizi kaydettiğinizde hedefiniz otomatik olarak güncellenir.</Text>
         <View style={styles.counterRow}>
           <TouchableOpacity
             style={styles.counterButton}
@@ -176,6 +177,7 @@ export default function LifestyleScreen() {
 
       <View style={styles.section}>
         <Text style={styles.sectionLabel}>GÜNLÜK ALKOL</Text>
+        <Text style={styles.sectionNote}>Gün içinde gerçek tüketiđminizi uygulama üzerinden kaydedebilirsiniz.</Text>
         <View style={styles.counterRow}>
           <TouchableOpacity
             style={styles.counterButton}
@@ -254,7 +256,15 @@ const styles = StyleSheet.create({
     color: colors.textTertiary,
     letterSpacing: 2,
     fontWeight: typography.weights.semiBold as any,
+    marginBottom: spacing.xs,
+  },
+  sectionNote: {
+    fontFamily: typography.family.primary,
+    fontSize: 11,
+    color: colors.secondary,
+    lineHeight: 16,
     marginBottom: spacing.md,
+    fontStyle: 'italic',
   },
   optionCard: {
     paddingVertical: 16,

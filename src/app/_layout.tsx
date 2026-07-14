@@ -18,6 +18,11 @@ export default function RootLayout() {
     NotificationManager.init();
     // Check if we need to reset daily data (e.g. app wasn't opened since yesterday)
     checkAndResetDay();
+    // Ensure daily reminders are scheduled (safe to call multiple times —
+    // it cancels existing ones first, so no duplicates)
+    if (isOnboarded) {
+      NotificationManager.scheduleDailyReminders();
+    }
   }, []);
 
   // ── Listen for app returning from background ──

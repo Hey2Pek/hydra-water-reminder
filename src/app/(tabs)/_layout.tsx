@@ -1,8 +1,14 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { View, Text, StyleSheet, Platform } from 'react-native';
+import {
+  View, Text, StyleSheet, Platform,
+  TouchableOpacity, Dimensions,
+} from 'react-native';
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
+import { useAppStore } from '../../store/useAppStore';
+
+const { width } = Dimensions.get('window');
 
 interface TabIconProps {
   icon: string;
@@ -23,6 +29,23 @@ function TabIcon({ icon, label, focused }: TabIconProps) {
   );
 }
 
+// ─── Custom + Button (center of tab bar) ─────────────────────
+function AddButton() {
+  const setShowQuickAddModal = useAppStore((s) => s.setShowQuickAddModal);
+
+  return (
+    <TouchableOpacity
+      style={styles.addButton}
+      onPress={() => setShowQuickAddModal(true)}
+      activeOpacity={0.8}
+    >
+      <View style={styles.addButtonInner}>
+        <Text style={styles.addButtonIcon}>+</Text>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
 export default function TabsLayout() {
   return (
     <Tabs
@@ -40,6 +63,30 @@ export default function TabsLayout() {
           tabBarIcon: ({ focused }) => (
             <TabIcon icon="💧" label="Ana Sayfa" focused={focused} />
           ),
+        }}
+      />
+      <Tabs.Screen
+        name="streak"
+        options={{
+          tabBarIcon: ({ focused }) => (
+            <TabIcon icon="🔥" label="Seri" focused={focused} />
+          ),
+        }}
+      />
+      {/* Dummy screen for the center + button */}
+      <Tabs.Screen
+        name="add-placeholder"
+        options={{
+          tabBarIcon: () => <AddButton />,
+          tabBarLabel: () => null,
+          tabBarStyle: styles.tabBar,
+          // Don't actually navigate anywhere
+        }}
+        listeners={{
+          tabPress: (e) => {
+            // Prevent navigation to this screen
+            e.preventDefault();
+          },
         }}
       />
       <Tabs.Screen
@@ -93,5 +140,35 @@ const styles = StyleSheet.create({
   },
   tabLabelActive: {
     color: colors.tabBarActive,
+  },
+
+  // ── Add Button ──
+  addButton: {
+    position: 'relative',
+    top: -22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addButtonInner: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.4,
+    shadowRadius: 14,
+    elevation: 8,
+    borderWidth: 4,
+    borderColor: colors.tabBarBackground,
+  },
+  addButtonIcon: {
+    fontSize: 30,
+    color: colors.textInverse,
+    fontWeight: typography.weights.bold as any,
+    lineHeight: 32,
+    marginTop: -1,
   },
 });

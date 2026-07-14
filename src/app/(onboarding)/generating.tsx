@@ -21,6 +21,7 @@ export default function GeneratingScreen() {
   const router = useRouter();
   const profile = useAppStore((s) => s.userProfile);
   const setDailyGoal = useAppStore((s) => s.setDailyGoal);
+  const setBaseGoal = useAppStore((s) => s.setBaseGoal);
 
   const [currentStep, setCurrentStep] = useState(0);
   const [generatedGoal, setGeneratedGoal] = useState<number | null>(null);
@@ -40,6 +41,7 @@ export default function GeneratingScreen() {
       const base = HydrationEngine.calculateBaseGoal(profile);
       const dynamic = HydrationEngine.calculateDynamicGoal(base, profile);
       setGeneratedGoal(dynamic);
+      setBaseGoal(dynamic);
       setDailyGoal(dynamic);
     }, steps.length * 700 + 300);
 
@@ -99,6 +101,9 @@ export default function GeneratingScreen() {
                 `${profile.activityLevel === 'sedentary' ? 'Hareketsiz' : profile.activityLevel === 'light' ? 'Az Aktif' : profile.activityLevel === 'moderate' ? 'Orta Aktif' : profile.activityLevel === 'active' ? 'Çok Aktif' : 'Süper Aktif'} aktivite`,
                 profile.city || null,
               ].filter(Boolean).join(' · ')}
+            </Text>
+            <Text style={styles.dynamicNote}>
+              Bu baz hedefinizdir. Gün içinde tükettiğiniz içecekler ve egzersizlerle hedefiniz dinamik olarak güncellenecektir.
             </Text>
           </View>
         )}
@@ -219,6 +224,15 @@ const styles = StyleSheet.create({
     color: colors.textTertiary,
     textAlign: 'center',
     lineHeight: 20,
+  },
+  dynamicNote: {
+    fontFamily: typography.family.primary,
+    fontSize: 11,
+    color: colors.secondary,
+    textAlign: 'center',
+    lineHeight: 16,
+    marginTop: spacing.sm,
+    fontStyle: 'italic',
   },
   footer: {
     marginTop: spacing.lg,

@@ -38,7 +38,7 @@ export default function PermissionsScreen() {
     if (granted) {
       // Small delay to ensure store has updated isOnboarded before scheduling
       setTimeout(() => {
-        NotificationManager.scheduleNextReminder();
+        NotificationManager.scheduleDailyReminders();
       }, 500);
     }
     router.replace('/(tabs)' as any);
@@ -48,7 +48,7 @@ export default function PermissionsScreen() {
     setOnboarded(true);
     // Even if user skips permission, attempt to schedule (will be no-op if permission denied)
     setTimeout(() => {
-      NotificationManager.scheduleNextReminder();
+      NotificationManager.scheduleDailyReminders();
     }, 500);
     router.replace('/(tabs)' as any);
   };

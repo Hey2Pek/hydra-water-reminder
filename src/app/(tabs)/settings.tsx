@@ -32,9 +32,10 @@ function SettingRow({ label, value, onPress }: SettingRowProps) {
 export default function SettingsScreen() {
   const router = useRouter();
   const {
-    userProfile, dailyGoal, focusModeEnabled, toggleFocusMode,
+    userProfile, dailyGoal, baseGoal, focusModeEnabled, toggleFocusMode,
     notificationsEnabled, toggleNotifications,
     setOnboarded, resetAll, updateProfile,
+    todayBeverageLogs, todayExerciseLogs,
   } = useAppStore();
 
   const [showSleepModal, setShowSleepModal] = useState(false);
@@ -132,7 +133,23 @@ export default function SettingsScreen() {
       <View style={styles.section}>
         <Text style={styles.sectionLabel}>HİDRASYON</Text>
         <View style={styles.card}>
-          <SettingRow label="Günlük Hedef" value={`${dailyGoal} ml`} />
+          <SettingRow label="Baz Hedef" value={`${baseGoal} ml`} />
+          <SettingRow 
+            label="Bugünkü Hedef" 
+            value={dailyGoal !== baseGoal ? `${dailyGoal} ml (+${dailyGoal - baseGoal})` : `${dailyGoal} ml`} 
+          />
+          {todayBeverageLogs.length > 0 && (
+            <SettingRow 
+              label="Bugünkü İçecekler" 
+              value={`${todayBeverageLogs.length} içecek`} 
+            />
+          )}
+          {todayExerciseLogs.length > 0 && (
+            <SettingRow 
+              label="Bugünkü Egzersiz" 
+              value={`${todayExerciseLogs.reduce((s, l) => s + l.durationMinutes, 0)} dk`} 
+            />
+          )}
           <SettingRow
             label="Algoritma Nasıl Çalışır?"
             value="İncele"
