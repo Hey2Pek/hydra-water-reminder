@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
-  ScrollView, Dimensions,
+  ScrollView, Dimensions, TextInput,
+  KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { colors } from '../../design-system/theme/colors';
@@ -11,22 +12,13 @@ import { useAppStore } from '../../store/useAppStore';
 
 const { height } = Dimensions.get('window');
 
-const wakeOptions = [
-  '05:00', '05:30', '06:00', '06:30', '07:00', '07:30',
-  '08:00', '08:30', '09:00', '09:30', '10:00', '10:30', '11:00',
-];
-const sleepOptions = [
-  '20:00', '20:30', '21:00', '21:30', '22:00', '22:30',
-  '23:00', '23:30', '00:00', '00:30', '01:00', '01:30', '02:00',
-];
-
 export default function SleepScreen() {
   const router = useRouter();
   const updateProfile = useAppStore((s) => s.updateProfile);
   const profile = useAppStore((s) => s.userProfile);
 
-  const [wake, setWake] = useState(profile.wakeUpTime);
-  const [sleep, setSleep] = useState(profile.bedTime);
+  const [wake, setWake] = useState(profile.wakeUpTime || '07:00');
+  const [sleep, setSleep] = useState(profile.bedTime || '23:00');
 
   const handleContinue = () => {
     updateProfile({ wakeUpTime: wake, bedTime: sleep });
@@ -34,100 +26,76 @@ export default function SleepScreen() {
   };
 
   return (
-    <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={styles.container}
-      showsVerticalScrollIndicator={false}
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={styles.header}>
-        <Text style={styles.step}>03 / 05</Text>
-        <Text style={styles.title}>Uyku düzeniniz</Text>
-        <Text style={styles.subtitle}>
-          Su tüketiminizi uyanık olduğunuz saatlere dağıtacağız — siz uyurken rahatsız etmeyeceğiz.
-        </Text>
-      </View>
-
-      {/* Wake Up */}
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>GENELLİKLE ŞU SAATTE UYANIRIM</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.timeRow}
-        >
-          {wakeOptions.map((time) => (
-            <TouchableOpacity
-              key={time}
-              style={[
-                styles.timeChip,
-                wake === time && styles.timeChipActive,
-              ]}
-              onPress={() => setWake(time)}
-              activeOpacity={0.7}
-            >
-              <Text
-                style={[
-                  styles.timeText,
-                  wake === time && styles.timeTextActive,
-                ]}
-              >
-                {time}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
-
-      {/* Bedtime */}
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>GENELLİKLE ŞU SAATTE UYURUM</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.timeRow}
-        >
-          {sleepOptions.map((time) => (
-            <TouchableOpacity
-              key={time}
-              style={[
-                styles.timeChip,
-                sleep === time && styles.timeChipActive,
-              ]}
-              onPress={() => setSleep(time)}
-              activeOpacity={0.7}
-            >
-              <Text
-                style={[
-                  styles.timeText,
-                  sleep === time && styles.timeTextActive,
-                ]}
-              >
-                {time}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
-
-      {/* Preview */}
-      <View style={styles.previewCard}>
-        <Text style={styles.previewLabel}>AKTİF SAAT ARALIĞINIZ</Text>
-        <Text style={styles.previewValue}>
-          {wake} → {sleep}
-        </Text>
-        <Text style={styles.previewNote}>
-          Su hatırlatıcıları yalnızca bu saat aralığında gönderilecektir.
-        </Text>
-      </View>
-
-      <TouchableOpacity
-        style={styles.button}
-        onPress={handleContinue}
-        activeOpacity={0.8}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.container}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.buttonText}>Devam Et</Text>
-      </TouchableOpacity>
-    </ScrollView>
+        <View style={styles.header}>
+          <Text style={styles.step}>03 / 05</Text>
+          <Text style={styles.title}>Uyku düzeniniz</Text>
+          <Text style={styles.subtitle}>
+            Su tüketiminizi uyanık olduğunuz saatlere dağıtacağız — siz uyurken rahatsız etmeyeceğiz.
+          </Text>
+        </View>
+
+        {/* Time Inputs */}
+        <View style={styles.timeCard}>
+          <View style={styles.timeInputRow}>
+            <View style={styles.timeInputCol}>
+              <Text style={styles.timeLabel}>☀️ Uyanma Saati</Text>
+              <TextInput
+                style={styles.timeInput}
+                value={wake}
+                onChangeText={setWake}
+                placeholder="07:00"
+                placeholderTextColor={colors.textTertiary}
+                keyboardType="numbers-and-punctuation"
+                maxLength={5}
+              />
+            </View>
+            <Text style={styles.timeSeparator}>→</Text>
+            <View style={styles.timeInputCol}>
+              <Text style={styles.timeLabel}>🌙 Yatma Saati</Text>
+              <TextInput
+                style={styles.timeInput}
+                value={sleep}
+                onChangeText={setSleep}
+                placeholder="23:00"
+                placeholderTextColor={colors.textTertiary}
+                keyboardType="numbers-and-punctuation"
+                maxLength={5}
+              />
+            </View>
+          </View>
+          <Text style={styles.timeHint}>Saat formatı: SS:DD (örn. 07:30, 23:15)</Text>
+        </View>
+
+        {/* Preview */}
+        <View style={styles.previewCard}>
+          <Text style={styles.previewLabel}>AKTİF SAAT ARALIĞINIZ</Text>
+          <Text style={styles.previewValue}>
+            {wake} → {sleep}
+          </Text>
+          <Text style={styles.previewNote}>
+            Su hatırlatıcıları yalnızca bu saat aralığında gönderilecektir.
+          </Text>
+        </View>
+
+        <TouchableOpacity
+          style={styles.button}
+          onPress={handleContinue}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.buttonText}>Devam Et</Text>
+        </TouchableOpacity>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -166,45 +134,59 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     lineHeight: 24,
   },
-  section: {
+
+  // ── Time Card ──
+  timeCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
     marginBottom: spacing.xl,
   },
-  sectionLabel: {
+  timeInputRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  timeInputCol: {
+    flex: 1,
+  },
+  timeLabel: {
     fontFamily: typography.family.primary,
     fontSize: 11,
     color: colors.textTertiary,
-    letterSpacing: 2,
+    letterSpacing: 1,
     fontWeight: typography.weights.semiBold as any,
-    marginBottom: spacing.md,
+    marginBottom: spacing.sm,
   },
-  timeRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    paddingRight: spacing.lg,
-  },
-  timeChip: {
-    paddingVertical: 16,
-    paddingHorizontal: 20,
+  timeInput: {
+    fontFamily: typography.family.heading,
+    fontSize: typography.sizes.h2,
+    color: colors.textPrimary,
+    fontWeight: typography.weights.semiBold as any,
+    backgroundColor: colors.background,
     borderRadius: 14,
-    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    alignItems: 'center',
-    minWidth: 72,
+    paddingVertical: 16,
+    paddingHorizontal: spacing.md,
+    textAlign: 'center',
   },
-  timeChipActive: {
-    backgroundColor: colors.primaryMuted,
-    borderColor: colors.primary,
+  timeSeparator: {
+    fontSize: 22,
+    color: colors.textTertiary,
+    marginBottom: 20,
   },
-  timeText: {
-    fontFamily: typography.family.heading,
-    fontSize: typography.sizes.body,
-    color: colors.textSecondary,
-    fontWeight: typography.weights.medium as any,
+  timeHint: {
+    fontFamily: typography.family.primary,
+    fontSize: 11,
+    color: colors.textTertiary,
+    textAlign: 'center',
   },
-  timeTextActive: {
-    color: colors.primary,
-  },
+
+  // ── Preview ──
   previewCard: {
     backgroundColor: colors.surface,
     borderRadius: 16,
@@ -235,6 +217,8 @@ const styles = StyleSheet.create({
     color: colors.textTertiary,
     textAlign: 'center',
   },
+
+  // ── Button ──
   button: {
     backgroundColor: colors.primary,
     paddingVertical: 18,

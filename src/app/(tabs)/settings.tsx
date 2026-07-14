@@ -83,10 +83,8 @@ export default function SettingsScreen() {
   const [editCity, setEditCity] = useState('');
   const [editCustomCity, setEditCustomCity] = useState('');
   
-  const [wakeHour, setWakeHour] = useState('07');
-  const [wakeMin, setWakeMin] = useState('00');
-  const [bedHour, setBedHour] = useState('23');
-  const [bedMin, setBedMin] = useState('00');
+  const [wakeTime, setWakeTime] = useState('07:00');
+  const [bedTime, setBedTime] = useState('23:00');
 
   const openEditProfile = () => {
     // Populate physical
@@ -106,10 +104,8 @@ export default function SettingsScreen() {
     setEditCustomCity(userProfile.city && !popularCities.includes(userProfile.city) ? userProfile.city : '');
     
     // Populate sleep
-    setWakeHour(userProfile.wakeUpTime ? userProfile.wakeUpTime.split(':')[0] : '07');
-    setWakeMin(userProfile.wakeUpTime ? userProfile.wakeUpTime.split(':')[1] : '00');
-    setBedHour(userProfile.bedTime ? userProfile.bedTime.split(':')[0] : '23');
-    setBedMin(userProfile.bedTime ? userProfile.bedTime.split(':')[1] : '00');
+    setWakeTime(userProfile.wakeUpTime || '07:00');
+    setBedTime(userProfile.bedTime || '23:00');
 
     setActiveModal('editProfile');
   };
@@ -126,8 +122,8 @@ export default function SettingsScreen() {
       sweatLevel: editSweat,
       caffeineIntake: editCaffeine,
       city: selectedCity,
-      wakeUpTime: `${wakeHour}:${wakeMin}`,
-      bedTime: `${bedHour}:${bedMin}`,
+      wakeUpTime: wakeTime,
+      bedTime: bedTime,
     };
     
     updateProfile(updates);
@@ -387,37 +383,34 @@ export default function SettingsScreen() {
 
                   {/* -- SLEEP -- */}
                   <Text style={styles.groupLabel}>UYKU SAATLERİ</Text>
-                  <Text style={styles.fieldLabel}>UYANMA SAATİ</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.horizontalScroll}>
-                    {['05', '06', '07', '08', '09', '10', '11', '12'].map((h) => (
-                      <TouchableOpacity key={h} style={[styles.hourChip, wakeHour === h && styles.hourChipSelected]} onPress={() => setWakeHour(h)}>
-                        <Text style={[styles.hourText, wakeHour === h && styles.hourTextSelected]}>{h}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                  <View style={styles.minuteRow}>
-                    {['00', '15', '30', '45'].map((m) => (
-                      <TouchableOpacity key={m} style={[styles.minuteChip, wakeMin === m && styles.minuteChipSelected]} onPress={() => setWakeMin(m)}>
-                        <Text style={[styles.minuteText, wakeMin === m && styles.minuteTextSelected]}>{m}</Text>
-                      </TouchableOpacity>
-                    ))}
+                  <View style={styles.timeInputRow}>
+                    <View style={styles.timeInputCol}>
+                      <Text style={styles.fieldLabel}>☀️ UYANMA SAATİ</Text>
+                      <TextInput
+                        style={styles.timeInput}
+                        value={wakeTime}
+                        onChangeText={setWakeTime}
+                        placeholder="07:00"
+                        placeholderTextColor={colors.textTertiary}
+                        keyboardType="numbers-and-punctuation"
+                        maxLength={5}
+                      />
+                    </View>
+                    <Text style={styles.timeSeparator}>→</Text>
+                    <View style={styles.timeInputCol}>
+                      <Text style={styles.fieldLabel}>🌙 YATMA SAATİ</Text>
+                      <TextInput
+                        style={styles.timeInput}
+                        value={bedTime}
+                        onChangeText={setBedTime}
+                        placeholder="23:00"
+                        placeholderTextColor={colors.textTertiary}
+                        keyboardType="numbers-and-punctuation"
+                        maxLength={5}
+                      />
+                    </View>
                   </View>
-
-                  <Text style={styles.fieldLabel}>YATMA SAATİ</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.horizontalScroll}>
-                    {['20', '21', '22', '23', '00', '01', '02', '03'].map((h) => (
-                      <TouchableOpacity key={h} style={[styles.hourChip, bedHour === h && styles.hourChipSelected]} onPress={() => setBedHour(h)}>
-                        <Text style={[styles.hourText, bedHour === h && styles.hourTextSelected]}>{h}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                  <View style={styles.minuteRow}>
-                    {['00', '15', '30', '45'].map((m) => (
-                      <TouchableOpacity key={m} style={[styles.minuteChip, bedMin === m && styles.minuteChipSelected]} onPress={() => setBedMin(m)}>
-                        <Text style={[styles.minuteText, bedMin === m && styles.minuteTextSelected]}>{m}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
+                  <Text style={styles.timeHint}>Saat formatı: SS:DD (örn. 07:30, 23:15)</Text>
 
                   <View style={styles.divider} />
 
@@ -549,14 +542,9 @@ const styles = StyleSheet.create({
   cityChipText: { fontFamily: typography.family.primary, fontSize: typography.sizes.caption, color: colors.textSecondary, fontWeight: typography.weights.medium as any },
   cityChipTextActive: { color: colors.primary, fontWeight: typography.weights.bold as any },
   
-  hourChip: { width: 44, height: 44, borderRadius: 12, backgroundColor: 'rgba(0, 0, 0, 0.02)', justifyContent: 'center', alignItems: 'center', marginRight: spacing.xs, borderWidth: 1, borderColor: 'rgba(0, 0, 0, 0.06)' },
-  hourChipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  hourText: { fontFamily: typography.family.primary, fontSize: typography.sizes.body, color: colors.textSecondary, fontWeight: typography.weights.medium as any },
-  hourTextSelected: { color: colors.textInverse, fontWeight: typography.weights.bold as any },
-  
-  minuteRow: { flexDirection: 'row', gap: spacing.xs, marginBottom: spacing.md },
-  minuteChip: { flex: 1, height: 40, borderRadius: 10, backgroundColor: 'rgba(0, 0, 0, 0.02)', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(0, 0, 0, 0.06)' },
-  minuteChipSelected: { backgroundColor: colors.primaryMuted, borderColor: 'rgba(27, 96, 209, 0.2)' },
-  minuteText: { fontFamily: typography.family.primary, fontSize: typography.sizes.caption, color: colors.textSecondary },
-  minuteTextSelected: { color: colors.primary, fontWeight: typography.weights.bold as any },
+  timeInputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.md, marginBottom: spacing.sm },
+  timeInputCol: { flex: 1 },
+  timeInput: { fontFamily: typography.family.heading, fontSize: typography.sizes.h2, color: colors.textPrimary, fontWeight: typography.weights.semiBold as any, backgroundColor: colors.background, borderRadius: 14, borderWidth: 1, borderColor: colors.border, paddingVertical: 16, paddingHorizontal: spacing.md, textAlign: 'center' },
+  timeSeparator: { fontSize: 22, color: colors.textTertiary, marginBottom: 20 },
+  timeHint: { fontFamily: typography.family.primary, fontSize: 11, color: colors.textTertiary, marginBottom: spacing.md },
 });
