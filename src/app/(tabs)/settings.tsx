@@ -83,8 +83,10 @@ export default function SettingsScreen() {
   const [editCity, setEditCity] = useState('');
   const [editCustomCity, setEditCustomCity] = useState('');
   
-  const [wakeTime, setWakeTime] = useState('07:00');
-  const [bedTime, setBedTime] = useState('23:00');
+  const [wakeHour, setWakeHour] = useState('07');
+  const [wakeMin, setWakeMin] = useState('00');
+  const [bedHour, setBedHour] = useState('23');
+  const [bedMin, setBedMin] = useState('00');
 
   const openEditProfile = () => {
     // Populate physical
@@ -104,8 +106,10 @@ export default function SettingsScreen() {
     setEditCustomCity(userProfile.city && !popularCities.includes(userProfile.city) ? userProfile.city : '');
     
     // Populate sleep
-    setWakeTime(userProfile.wakeUpTime || '07:00');
-    setBedTime(userProfile.bedTime || '23:00');
+    const [wH, wM] = (userProfile.wakeUpTime || '07:00').split(':');
+    const [bH, bM] = (userProfile.bedTime || '23:00').split(':');
+    setWakeHour(wH); setWakeMin(wM);
+    setBedHour(bH); setBedMin(bM);
 
     setActiveModal('editProfile');
   };
@@ -122,8 +126,8 @@ export default function SettingsScreen() {
       sweatLevel: editSweat,
       caffeineIntake: editCaffeine,
       city: selectedCity,
-      wakeUpTime: wakeTime,
-      bedTime: bedTime,
+      wakeUpTime: `${wakeHour.padStart(2, '0')}:${wakeMin.padStart(2, '0')}`,
+      bedTime: `${bedHour.padStart(2, '0')}:${bedMin.padStart(2, '0')}`,
     };
     
     updateProfile(updates);
@@ -386,31 +390,54 @@ export default function SettingsScreen() {
                   <View style={styles.timeInputRow}>
                     <View style={styles.timeInputCol}>
                       <Text style={styles.fieldLabel}>☀️ UYANMA SAATİ</Text>
-                      <TextInput
-                        style={styles.timeInput}
-                        value={wakeTime}
-                        onChangeText={setWakeTime}
-                        placeholder="07:00"
-                        placeholderTextColor={colors.textTertiary}
-                        keyboardType="numbers-and-punctuation"
-                        maxLength={5}
-                      />
+                      <View style={styles.timeCombo}>
+                        <TextInput
+                          style={styles.timeInput}
+                          value={wakeHour}
+                          onChangeText={(t) => setWakeHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                          placeholder="07"
+                          placeholderTextColor={colors.textTertiary}
+                          keyboardType="number-pad"
+                          maxLength={2}
+                        />
+                        <Text style={styles.timeColon}>:</Text>
+                        <TextInput
+                          style={styles.timeInput}
+                          value={wakeMin}
+                          onChangeText={(t) => setWakeMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                          placeholder="00"
+                          placeholderTextColor={colors.textTertiary}
+                          keyboardType="number-pad"
+                          maxLength={2}
+                        />
+                      </View>
                     </View>
                     <Text style={styles.timeSeparator}>→</Text>
                     <View style={styles.timeInputCol}>
                       <Text style={styles.fieldLabel}>🌙 YATMA SAATİ</Text>
-                      <TextInput
-                        style={styles.timeInput}
-                        value={bedTime}
-                        onChangeText={setBedTime}
-                        placeholder="23:00"
-                        placeholderTextColor={colors.textTertiary}
-                        keyboardType="numbers-and-punctuation"
-                        maxLength={5}
-                      />
+                      <View style={styles.timeCombo}>
+                        <TextInput
+                          style={styles.timeInput}
+                          value={bedHour}
+                          onChangeText={(t) => setBedHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                          placeholder="23"
+                          placeholderTextColor={colors.textTertiary}
+                          keyboardType="number-pad"
+                          maxLength={2}
+                        />
+                        <Text style={styles.timeColon}>:</Text>
+                        <TextInput
+                          style={styles.timeInput}
+                          value={bedMin}
+                          onChangeText={(t) => setBedMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                          placeholder="00"
+                          placeholderTextColor={colors.textTertiary}
+                          keyboardType="number-pad"
+                          maxLength={2}
+                        />
+                      </View>
                     </View>
                   </View>
-                  <Text style={styles.timeHint}>Saat formatı: SS:DD (örn. 07:30, 23:15)</Text>
 
                   <View style={styles.divider} />
 
@@ -544,7 +571,8 @@ const styles = StyleSheet.create({
   
   timeInputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.md, marginBottom: spacing.sm },
   timeInputCol: { flex: 1 },
-  timeInput: { fontFamily: typography.family.heading, fontSize: typography.sizes.h2, color: colors.textPrimary, fontWeight: typography.weights.semiBold as any, backgroundColor: colors.background, borderRadius: 14, borderWidth: 1, borderColor: colors.border, paddingVertical: 16, paddingHorizontal: spacing.md, textAlign: 'center' },
-  timeSeparator: { fontSize: 22, color: colors.textTertiary, marginBottom: 20 },
-  timeHint: { fontFamily: typography.family.primary, fontSize: 11, color: colors.textTertiary, marginBottom: spacing.md },
+  timeCombo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  timeInput: { fontFamily: typography.family.heading, fontSize: typography.sizes.h2, color: colors.textPrimary, fontWeight: typography.weights.semiBold as any, backgroundColor: colors.background, borderRadius: 14, borderWidth: 1, borderColor: colors.border, paddingVertical: 14, width: 52, textAlign: 'center' },
+  timeColon: { fontFamily: typography.family.heading, fontSize: typography.sizes.h2, color: colors.textPrimary, fontWeight: typography.weights.bold as any, marginHorizontal: 4 },
+  timeSeparator: { fontSize: 22, color: colors.textTertiary, marginBottom: 18 },
 });

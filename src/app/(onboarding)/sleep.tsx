@@ -17,11 +17,19 @@ export default function SleepScreen() {
   const updateProfile = useAppStore((s) => s.updateProfile);
   const profile = useAppStore((s) => s.userProfile);
 
-  const [wake, setWake] = useState(profile.wakeUpTime || '07:00');
-  const [sleep, setSleep] = useState(profile.bedTime || '23:00');
+  const [wH, wM] = (profile.wakeUpTime || '07:00').split(':');
+  const [bH, bM] = (profile.bedTime || '23:00').split(':');
+
+  const [wakeHour, setWakeHour] = useState(wH);
+  const [wakeMin, setWakeMin] = useState(wM);
+  const [bedHour, setBedHour] = useState(bH);
+  const [bedMin, setBedMin] = useState(bM);
+
+  const wakeDisplay = `${wakeHour.padStart(2, '0')}:${wakeMin.padStart(2, '0')}`;
+  const bedDisplay = `${bedHour.padStart(2, '0')}:${bedMin.padStart(2, '0')}`;
 
   const handleContinue = () => {
-    updateProfile({ wakeUpTime: wake, bedTime: sleep });
+    updateProfile({ wakeUpTime: wakeDisplay, bedTime: bedDisplay });
     router.push('/(onboarding)/location');
   };
 
@@ -49,38 +57,61 @@ export default function SleepScreen() {
           <View style={styles.timeInputRow}>
             <View style={styles.timeInputCol}>
               <Text style={styles.timeLabel}>☀️ Uyanma Saati</Text>
-              <TextInput
-                style={styles.timeInput}
-                value={wake}
-                onChangeText={setWake}
-                placeholder="07:00"
-                placeholderTextColor={colors.textTertiary}
-                keyboardType="numbers-and-punctuation"
-                maxLength={5}
-              />
+              <View style={styles.timeCombo}>
+                <TextInput
+                  style={styles.timeInput}
+                  value={wakeHour}
+                  onChangeText={(t) => setWakeHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                  placeholder="07"
+                  placeholderTextColor={colors.textTertiary}
+                  keyboardType="number-pad"
+                  maxLength={2}
+                />
+                <Text style={styles.timeColon}>:</Text>
+                <TextInput
+                  style={styles.timeInput}
+                  value={wakeMin}
+                  onChangeText={(t) => setWakeMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                  placeholder="00"
+                  placeholderTextColor={colors.textTertiary}
+                  keyboardType="number-pad"
+                  maxLength={2}
+                />
+              </View>
             </View>
             <Text style={styles.timeSeparator}>→</Text>
             <View style={styles.timeInputCol}>
               <Text style={styles.timeLabel}>🌙 Yatma Saati</Text>
-              <TextInput
-                style={styles.timeInput}
-                value={sleep}
-                onChangeText={setSleep}
-                placeholder="23:00"
-                placeholderTextColor={colors.textTertiary}
-                keyboardType="numbers-and-punctuation"
-                maxLength={5}
-              />
+              <View style={styles.timeCombo}>
+                <TextInput
+                  style={styles.timeInput}
+                  value={bedHour}
+                  onChangeText={(t) => setBedHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                  placeholder="23"
+                  placeholderTextColor={colors.textTertiary}
+                  keyboardType="number-pad"
+                  maxLength={2}
+                />
+                <Text style={styles.timeColon}>:</Text>
+                <TextInput
+                  style={styles.timeInput}
+                  value={bedMin}
+                  onChangeText={(t) => setBedMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                  placeholder="00"
+                  placeholderTextColor={colors.textTertiary}
+                  keyboardType="number-pad"
+                  maxLength={2}
+                />
+              </View>
             </View>
           </View>
-          <Text style={styles.timeHint}>Saat formatı: SS:DD (örn. 07:30, 23:15)</Text>
         </View>
 
         {/* Preview */}
         <View style={styles.previewCard}>
           <Text style={styles.previewLabel}>AKTİF SAAT ARALIĞINIZ</Text>
           <Text style={styles.previewValue}>
-            {wake} → {sleep}
+            {wakeDisplay} → {bedDisplay}
           </Text>
           <Text style={styles.previewNote}>
             Su hatırlatıcıları yalnızca bu saat aralığında gönderilecektir.
@@ -148,7 +179,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: spacing.md,
-    marginBottom: spacing.sm,
   },
   timeInputCol: {
     flex: 1,
@@ -161,6 +191,11 @@ const styles = StyleSheet.create({
     fontWeight: typography.weights.semiBold as any,
     marginBottom: spacing.sm,
   },
+  timeCombo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   timeInput: {
     fontFamily: typography.family.heading,
     fontSize: typography.sizes.h2,
@@ -170,20 +205,21 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingVertical: 16,
-    paddingHorizontal: spacing.md,
+    paddingVertical: 14,
+    width: 52,
     textAlign: 'center',
+  },
+  timeColon: {
+    fontFamily: typography.family.heading,
+    fontSize: typography.sizes.h2,
+    color: colors.textPrimary,
+    fontWeight: typography.weights.bold as any,
+    marginHorizontal: 4,
   },
   timeSeparator: {
     fontSize: 22,
     color: colors.textTertiary,
-    marginBottom: 20,
-  },
-  timeHint: {
-    fontFamily: typography.family.primary,
-    fontSize: 11,
-    color: colors.textTertiary,
-    textAlign: 'center',
+    marginBottom: 18,
   },
 
   // ── Preview ──
