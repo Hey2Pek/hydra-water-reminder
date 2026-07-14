@@ -69,6 +69,18 @@ export default function SettingsScreen() {
 
   const [activeModal, setActiveModal] = useState<null | 'editProfile'>(null);
 
+  // ─── Time validation helpers ───────────────────────
+  const clampHour = (val: string): string => {
+    const n = parseInt(val, 10);
+    if (isNaN(n)) return '00';
+    return String(Math.min(23, Math.max(0, n))).padStart(2, '0');
+  };
+  const clampMin = (val: string): string => {
+    const n = parseInt(val, 10);
+    if (isNaN(n)) return '00';
+    return String(Math.min(59, Math.max(0, n))).padStart(2, '0');
+  };
+
   // ─── Form state ───────────────────────────────────
   const [editAge, setEditAge] = useState('');
   const [editWeight, setEditWeight] = useState('');
@@ -395,6 +407,7 @@ export default function SettingsScreen() {
                           style={styles.timeInput}
                           value={wakeHour}
                           onChangeText={(t) => setWakeHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                          onBlur={() => setWakeHour(clampHour(wakeHour))}
                           placeholder="07"
                           placeholderTextColor={colors.textTertiary}
                           keyboardType="number-pad"
@@ -405,6 +418,7 @@ export default function SettingsScreen() {
                           style={styles.timeInput}
                           value={wakeMin}
                           onChangeText={(t) => setWakeMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                          onBlur={() => setWakeMin(clampMin(wakeMin))}
                           placeholder="00"
                           placeholderTextColor={colors.textTertiary}
                           keyboardType="number-pad"
@@ -420,6 +434,7 @@ export default function SettingsScreen() {
                           style={styles.timeInput}
                           value={bedHour}
                           onChangeText={(t) => setBedHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                          onBlur={() => setBedHour(clampHour(bedHour))}
                           placeholder="23"
                           placeholderTextColor={colors.textTertiary}
                           keyboardType="number-pad"
@@ -430,6 +445,7 @@ export default function SettingsScreen() {
                           style={styles.timeInput}
                           value={bedMin}
                           onChangeText={(t) => setBedMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                          onBlur={() => setBedMin(clampMin(bedMin))}
                           placeholder="00"
                           placeholderTextColor={colors.textTertiary}
                           keyboardType="number-pad"

@@ -25,8 +25,19 @@ export default function SleepScreen() {
   const [bedHour, setBedHour] = useState(bH);
   const [bedMin, setBedMin] = useState(bM);
 
-  const wakeDisplay = `${wakeHour.padStart(2, '0')}:${wakeMin.padStart(2, '0')}`;
-  const bedDisplay = `${bedHour.padStart(2, '0')}:${bedMin.padStart(2, '0')}`;
+  const clampHour = (val: string): string => {
+    const n = parseInt(val, 10);
+    if (isNaN(n)) return '00';
+    return String(Math.min(23, Math.max(0, n))).padStart(2, '0');
+  };
+  const clampMin = (val: string): string => {
+    const n = parseInt(val, 10);
+    if (isNaN(n)) return '00';
+    return String(Math.min(59, Math.max(0, n))).padStart(2, '0');
+  };
+
+  const wakeDisplay = `${clampHour(wakeHour)}:${clampMin(wakeMin)}`;
+  const bedDisplay = `${clampHour(bedHour)}:${clampMin(bedMin)}`;
 
   const handleContinue = () => {
     updateProfile({ wakeUpTime: wakeDisplay, bedTime: bedDisplay });
@@ -62,6 +73,7 @@ export default function SleepScreen() {
                   style={styles.timeInput}
                   value={wakeHour}
                   onChangeText={(t) => setWakeHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                  onBlur={() => setWakeHour(clampHour(wakeHour))}
                   placeholder="07"
                   placeholderTextColor={colors.textTertiary}
                   keyboardType="number-pad"
@@ -72,6 +84,7 @@ export default function SleepScreen() {
                   style={styles.timeInput}
                   value={wakeMin}
                   onChangeText={(t) => setWakeMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                  onBlur={() => setWakeMin(clampMin(wakeMin))}
                   placeholder="00"
                   placeholderTextColor={colors.textTertiary}
                   keyboardType="number-pad"
@@ -87,6 +100,7 @@ export default function SleepScreen() {
                   style={styles.timeInput}
                   value={bedHour}
                   onChangeText={(t) => setBedHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                  onBlur={() => setBedHour(clampHour(bedHour))}
                   placeholder="23"
                   placeholderTextColor={colors.textTertiary}
                   keyboardType="number-pad"
@@ -97,6 +111,7 @@ export default function SleepScreen() {
                   style={styles.timeInput}
                   value={bedMin}
                   onChangeText={(t) => setBedMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                  onBlur={() => setBedMin(clampMin(bedMin))}
                   placeholder="00"
                   placeholderTextColor={colors.textTertiary}
                   keyboardType="number-pad"
