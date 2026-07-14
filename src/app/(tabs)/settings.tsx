@@ -176,15 +176,15 @@ export default function SettingsScreen() {
       <View style={styles.header}>
         <Text style={styles.title}>Ayarlar</Text>
       </View>
-      
-      {/* Edit Profile Button */}
-      <TouchableOpacity style={styles.editProfileButton} onPress={openEditProfile} activeOpacity={0.8}>
-        <Text style={styles.editProfileButtonText}>Profili Düzenle</Text>
-      </TouchableOpacity>
 
       {/* Profile Section */}
       <View style={styles.section}>
-        <Text style={styles.sectionLabel}>PROFİL</Text>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionLabel}>PROFİL</Text>
+          <TouchableOpacity onPress={openEditProfile} activeOpacity={0.6} style={styles.editLink}>
+            <Text style={styles.editLinkText}>Düzenle</Text>
+          </TouchableOpacity>
+        </View>
         <View style={styles.card}>
           <SettingRow label="Cinsiyet" value={userProfile.gender === 'male' ? 'Erkek' : userProfile.gender === 'female' ? 'Kadın' : userProfile.gender === 'other' ? 'Diğer' : '—'} />
           <SettingRow label="Yaş" value={userProfile.age ? `${userProfile.age} yaş` : '—'} />
@@ -195,7 +195,12 @@ export default function SettingsScreen() {
 
       {/* Lifestyle Section */}
       <View style={styles.section}>
-        <Text style={styles.sectionLabel}>YAŞAM TARZI</Text>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionLabel}>YAŞAM TARZI</Text>
+          <TouchableOpacity onPress={openEditProfile} activeOpacity={0.6} style={styles.editLink}>
+            <Text style={styles.editLinkText}>Düzenle</Text>
+          </TouchableOpacity>
+        </View>
         <View style={styles.card}>
           <SettingRow label="Aktivite Seviyesi" value={activityLabels[userProfile.activityLevel] ?? '—'} />
           <SettingRow label="Egzersiz" value={`${userProfile.exerciseDuration} dk/gün`} />
@@ -465,23 +470,23 @@ const styles = StyleSheet.create({
   header: { marginBottom: spacing.lg },
   title: { fontFamily: typography.family.heading, fontSize: typography.sizes.h1, color: colors.textPrimary, fontWeight: typography.weights.bold as any, letterSpacing: -0.5 },
   
-  editProfileButton: {
-    backgroundColor: colors.primary,
-    borderRadius: 14,
-    paddingVertical: 14,
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: spacing.xl,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
+    marginBottom: spacing.md,
   },
-  editProfileButtonText: {
+  editLink: {
+    paddingVertical: 4,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: colors.primaryMuted,
+  },
+  editLinkText: {
     fontFamily: typography.family.primary,
-    fontSize: typography.sizes.body,
-    color: colors.textInverse,
-    fontWeight: typography.weights.bold as any,
+    fontSize: typography.sizes.caption,
+    color: colors.primary,
+    fontWeight: typography.weights.semiBold as any,
   },
 
   section: { marginBottom: spacing.xl },
