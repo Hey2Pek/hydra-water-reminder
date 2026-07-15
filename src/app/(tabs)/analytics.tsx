@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Dimensions, Pressable } from 'react-native';
+import React, { useMemo, useState, useRef } from 'react';
+import { View, Text, StyleSheet, ScrollView, Dimensions, Pressable, PanResponder } from 'react-native';
+import { Lightbulb } from 'phosphor-react-native';
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
@@ -12,14 +13,44 @@ const BAR_MAX_HEIGHT = 120;
 export default function AnalyticsScreen() {
   const { history, consumed, dailyGoal, baseGoal, todayBeverageLogs, todayExerciseLogs } = useAppStore();
 
-  const consistencyScore = useMemo(() => {
-    const allDays = [...history, { consumed, goal: dailyGoal }];
-    return HydrationEngine.calculateConsistencyScore(allDays);
-  }, [history, consumed, dailyGoal]);
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
 
-  // Last 7 days data for chart
+  const minWeekOffset = useMemo(() => {
+    if (history.length === 0) return 0;
+    let minTimestamp = Date.now();
+    for (const record of history) {
+      const recordDate = new Date(record.date);
+      if (recordDate.getTime() < minTimestamp) {
+        minTimestamp = recordDate.getTime();
+      }
+    }
+    
+    const baseDate = new Date();
+    if (baseDate.getHours() < 4) {
+      baseDate.setDate(baseDate.getDate() - 1);
+    }
+    const dayOfWeek = baseDate.getDay();
+    const distFromMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+    const currentMonday = new Date(baseDate);
+    currentMonday.setDate(baseDate.getDate() - distFromMonday);
+    currentMonday.setHours(0,0,0,0);
+    
+    const earliestDate = new Date(minTimestamp);
+    let eDay = earliestDate.getDay();
+    let eDist = eDay === 0 ? 6 : eDay - 1;
+    earliestDate.setDate(earliestDate.getDate() - eDist);
+    earliestDate.setHours(0,0,0,0);
+    
+    const diffTime = currentMonday.getTime() - earliestDate.getTime();
+    if (diffTime <= 0) return 0;
+    
+    return -Math.round(diffTime / (7 * 24 * 60 * 60 * 1000));
+  }, [history]);
+
+  // Weekly data starting from Monday
   const weekData = useMemo(() => {
-    const days = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+    const days = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
     const result = [];
 
     // Determine the base logical date for "today"
@@ -27,46 +58,103 @@ export default function AnalyticsScreen() {
     if (baseDate.getHours() < 4) {
       baseDate.setDate(baseDate.getDate() - 1);
     }
+    
+    const todayDateStr = (() => {
+      const y = baseDate.getFullYear();
+      const m = String(baseDate.getMonth() + 1).padStart(2, '0');
+      const d = String(baseDate.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    })();
 
-    for (let i = 6; i >= 0; i--) {
-      const date = new Date(baseDate);
-      date.setDate(date.getDate() - i);
+    let dayOfWeek = baseDate.getDay();
+    let distFromMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+
+    const startDate = new Date(baseDate);
+    startDate.setDate(baseDate.getDate() - distFromMonday + (weekOffset * 7));
+
+    for (let i = 0; i < 7; i++) {
+      const date = new Date(startDate);
+      date.setDate(startDate.getDate() + i);
       
       const year = date.getFullYear();
       const month = String(date.getMonth() + 1).padStart(2, '0');
       const day = String(date.getDate()).padStart(2, '0');
       const dateStr = `${year}-${month}-${day}`;
-      const dayName = days[date.getDay()];
 
       const records = history.filter((h) => h.date === dateStr);
-      // Sum up in case there are multiple records for the same day
-      const totalConsumed = records.reduce((sum, r) => sum + r.consumed, 0);
-      const lastGoal = records.length > 0 ? records[records.length - 1].goal : dailyGoal;
+      let totalConsumed = records.reduce((sum, r) => sum + r.consumed, 0);
+      let lastGoal = records.length > 0 ? records[records.length - 1].goal : dailyGoal;
+
+      const isToday = dateStr === todayDateStr;
+      
+      if (isToday) {
+        totalConsumed = consumed;
+        lastGoal = dailyGoal;
+      }
 
       result.push({
-        day: dayName,
-        consumed: i === 0 ? consumed : totalConsumed,
-        goal: i === 0 ? dailyGoal : lastGoal,
-        isToday: i === 0,
+        day: days[i],
+        consumed: totalConsumed,
+        goal: lastGoal,
+        isToday: isToday,
+        dateStr: dateStr,
       });
     }
 
     return result;
-  }, [history, consumed, dailyGoal]);
+  }, [history, consumed, dailyGoal, weekOffset]);
 
-  const maxConsumption = Math.max(...weekData.map((d) => d.goal), 1);
+  const consistencyScore = useMemo(() => {
+    return HydrationEngine.calculateConsistencyScore(weekData);
+  }, [weekData]);
 
   // Weekly stats
   const weeklyStats = useMemo(() => {
     const total = weekData.reduce((sum, d) => sum + d.consumed, 0);
     const avg = Math.round(total / weekData.length);
     const daysOnTarget = weekData.filter(
-      (d) => d.consumed >= d.goal * 0.8
+      (d) => d.consumed >= d.goal
     ).length;
     return { total, avg, daysOnTarget };
   }, [weekData]);
 
-  const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
+  const dateRangeString = useMemo(() => {
+    if (weekData.length === 0) return '';
+    const monday = new Date(weekData[0].dateStr);
+    const sunday = new Date(weekData[6].dateStr);
+    
+    const months = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+    
+    const monDay = monday.getDate();
+    const monMonth = months[monday.getMonth()];
+    const sunDay = sunday.getDate();
+    const sunMonth = months[sunday.getMonth()];
+    
+    if (monMonth === sunMonth) {
+      return `${monDay} - ${sunDay} ${monMonth}`;
+    } else {
+      return `${monDay} ${monMonth} - ${sunDay} ${sunMonth}`;
+    }
+  }, [weekData]);
+
+  const panResponder = useMemo(() => 
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (evt, gestureState) => {
+        return Math.abs(gestureState.dx) > Math.abs(gestureState.dy) && Math.abs(gestureState.dx) > 10;
+      },
+      onPanResponderRelease: (e, gestureState) => {
+        const { dx } = gestureState;
+        if (dx > 50) {
+          setWeekOffset(o => (o > minWeekOffset ? o - 1 : o));
+          setSelectedDayIndex(null);
+        } else if (dx < -50) {
+          setWeekOffset(o => (o < 0 ? o + 1 : o));
+          setSelectedDayIndex(null);
+        }
+      }
+    }),
+    [minWeekOffset]
+  );
 
   return (
     <ScrollView
@@ -109,57 +197,66 @@ export default function AnalyticsScreen() {
 
       {/* Weekly Chart */}
       <View style={styles.chartSection}>
-        <Text style={styles.sectionLabel}>BU HAFTA</Text>
-        <View style={styles.chart}>
-          {weekData.map((day, i) => {
-            const barHeight = Math.max(
-              (day.consumed / maxConsumption) * BAR_MAX_HEIGHT,
-              4
-            );
-            const goalHeight = (day.goal / maxConsumption) * BAR_MAX_HEIGHT;
-            const hitGoal = day.consumed >= day.goal * 0.8;
+        <View style={styles.chartHeader}>
+          <View>
+            <Text style={styles.sectionLabel}>
+              {weekOffset === 0 ? 'BU HAFTA' : weekOffset === -1 ? 'GEÇEN HAFTA' : `${Math.abs(weekOffset)} HAFTA ÖNCE`}
+            </Text>
+            <Text style={styles.dateRangeText}>{dateRangeString}</Text>
+          </View>
+        </View>
+        <View style={styles.chart} {...panResponder.panHandlers}>
+          <View style={styles.barsArea}>
+            {/* Universal Goal Line */}
+            <View style={styles.universalGoalLine} />
+            
+            {weekData.map((day, i) => {
+              const barHeight = Math.min(
+                Math.max((day.consumed / day.goal) * BAR_MAX_HEIGHT, 4),
+                BAR_MAX_HEIGHT
+              );
+              const hitGoal = day.consumed >= day.goal;
 
-            return (
-              <Pressable 
-                key={i} 
-                style={styles.barColumn}
-                onPress={() => setSelectedDayIndex(selectedDayIndex === i ? null : i)}
-              >
-                <View style={styles.barWrapper}>
-                  {selectedDayIndex === i && (
-                    <View style={styles.tooltip}>
-                      <Text style={styles.tooltipText}>{day.consumed}ml</Text>
-                      <View style={styles.tooltipArrow} />
-                    </View>
-                  )}
-                  {/* Goal line */}
-                  <View
-                    style={[
-                      styles.goalLine,
-                      { bottom: goalHeight },
-                    ]}
-                  />
-                  {/* Bar */}
-                  <View
-                    style={[
-                      styles.bar,
-                      { height: barHeight },
-                       hitGoal && styles.barSuccess,
-                      day.isToday && styles.barToday,
-                    ]}
-                  />
-                </View>
-                <Text
-                  style={[
-                    styles.barLabel,
-                    day.isToday && styles.barLabelToday,
-                  ]}
+              return (
+                <Pressable 
+                  key={i} 
+                  style={styles.barColumn}
+                  onPress={() => setSelectedDayIndex(selectedDayIndex === i ? null : i)}
                 >
-                  {day.day}
-                </Text>
-              </Pressable>
-            );
-          })}
+                  <View style={styles.barWrapper}>
+                    {selectedDayIndex === i && (
+                      <View style={styles.tooltip}>
+                        <Text style={styles.tooltipText}>{day.consumed}ml</Text>
+                        <View style={styles.tooltipArrow} />
+                      </View>
+                    )}
+                    {/* Bar */}
+                    <View
+                      style={[
+                        styles.bar,
+                        { height: barHeight },
+                         hitGoal && styles.barSuccess,
+                        day.isToday && styles.barToday,
+                      ]}
+                    />
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={styles.labelsArea}>
+            {weekData.map((day, i) => (
+              <Text
+                key={i}
+                style={[
+                  styles.barLabel,
+                  day.isToday && styles.barLabelToday,
+                ]}
+              >
+                {day.day}
+              </Text>
+            ))}
+          </View>
         </View>
       </View>
 
@@ -183,9 +280,12 @@ export default function AnalyticsScreen() {
 
       {/* Tips */}
       <View style={styles.tipCard}>
-        <Text style={styles.tipTitle}>💡 Öneri</Text>
+        <View style={styles.tipHeader}>
+          <Lightbulb size={32} color={colors.secondary} weight="fill" />
+          <Text style={styles.tipTitle}>Öneri</Text>
+        </View>
         <Text style={styles.tipText}>
-          {weeklyStats.avg > dailyGoal * 0.8
+          {weeklyStats.avg >= dailyGoal
             ? 'Ortalama su tüketiminiz oldukça sağlıklı. Optimal hidrasyon için bu düzeni korumaya devam edin.'
             : 'Uyandıktan hemen sonra bir bardak su içmeyi deneyin — bu metabolizmanızı hızlandırmaya yardımcı olur.'}
         </Text>
@@ -300,26 +400,44 @@ const styles = StyleSheet.create({
   chartSection: {
     marginBottom: spacing.xl,
   },
+  chartHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.lg,
+  },
   sectionLabel: {
     fontFamily: typography.family.primary,
     fontSize: 11,
     color: colors.textTertiary,
     letterSpacing: 2,
     fontWeight: typography.weights.semiBold as any,
-    marginBottom: spacing.lg,
+  },
+  dateRangeText: {
+    fontFamily: typography.family.primary,
+    fontSize: 13,
+    color: colors.textSecondary,
+    marginTop: 4,
   },
   chart: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    height: BAR_MAX_HEIGHT + 30,
     backgroundColor: colors.surface,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.xs,
+    paddingVertical: spacing.md,
+  },
+  barsArea: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    height: BAR_MAX_HEIGHT,
+    marginBottom: spacing.xs,
+  },
+  labelsArea: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   barColumn: {
     flex: 1,
@@ -344,19 +462,21 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     opacity: 1,
   },
-  goalLine: {
+  universalGoalLine: {
     position: 'absolute',
-    left: 4,
-    right: 4,
+    top: 0,
+    left: 0,
+    right: 0,
     height: 1,
     backgroundColor: colors.textTertiary,
     opacity: 0.3,
   },
   barLabel: {
+    flex: 1,
+    textAlign: 'center',
     fontFamily: typography.family.primary,
     fontSize: 10,
     color: colors.textTertiary,
-    marginTop: spacing.xs,
   },
   barLabelToday: {
     color: colors.primary,
@@ -431,12 +551,17 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(177, 224, 217, 0.1)',
     padding: spacing.lg,
   },
+  tipHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
   tipTitle: {
     fontFamily: typography.family.primary,
-    fontSize: typography.sizes.caption,
+    fontSize: typography.sizes.body,
     color: colors.secondary,
     fontWeight: typography.weights.semiBold as any,
-    marginBottom: spacing.sm,
   },
   tipText: {
     fontFamily: typography.family.primary,

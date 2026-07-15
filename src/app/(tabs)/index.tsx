@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import Svg, { Circle } from 'react-native-svg';
+import { Drop } from 'phosphor-react-native';
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
@@ -106,18 +107,18 @@ export default function DashboardScreen() {
 
     // Before bedtime by 1 hour → "İyi geceler"
     if (effectiveHour >= effectiveBedHour - 1) {
-      return 'İyi geceler! 🌜';
+      return 'İyi geceler!';
     }
     // Evening (after 18:00 or within 3 hours of bed) → "İyi akşamlar"
     if (effectiveHour >= 18 || effectiveHour >= effectiveBedHour - 3) {
-      return 'İyi akşamlar! 🌙';
+      return 'İyi akşamlar!';
     }
     // Morning (wake to noon) → "Günaydın"
     if (hour >= effectiveWakeHour && hour < 12) {
-      return 'Günaydın! ☀️';
+      return 'Günaydın!';
     }
     // Afternoon → "İyi günler"
-    return 'İyi günler! 💧';
+    return 'İyi günler!';
   }, [currentHourState, userProfile.wakeUpTime, userProfile.bedTime]);
 
   // Next drink suggestion
@@ -267,7 +268,10 @@ export default function DashboardScreen() {
       >
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.greeting}>{greeting}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text style={styles.greeting}>{greeting}</Text>
+            <Drop size={32} color={colors.primary} weight="fill" />
+          </View>
           <Text style={styles.contextText}>{nextDrink.message}</Text>
         </View>
 
@@ -388,21 +392,6 @@ export default function DashboardScreen() {
             </View>
           )}
 
-          {/* Algorithm Transparency Info Banner */}
-          <TouchableOpacity
-            style={styles.infoBanner}
-            onPress={() => router.push('/engine-info')}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.infoBannerEmoji}>🔬</Text>
-            <View style={styles.infoBannerContent}>
-              <Text style={styles.infoBannerTitle}>Akıllı Hidrasyon Motoru</Text>
-              <Text style={styles.infoBannerText}>
-                Planınızın arkasındaki bilimsel formülleri ve zamanlama algoritmasını inceleyin.
-              </Text>
-            </View>
-            <Text style={styles.infoBannerArrow}>→</Text>
-          </TouchableOpacity>
         </View>
 
         {/* Weather Impact Card */}
@@ -471,7 +460,13 @@ export default function DashboardScreen() {
               const timeStr = `${time.getHours().toString().padStart(2, '0')}:${time.getMinutes().toString().padStart(2, '0')}`;
               return (
                 <View key={item.id} style={styles.logRow}>
-                  <Text style={styles.logEmoji}>{item.emoji}</Text>
+                  <View style={styles.logEmojiBox}>
+                    {item.type === 'water' ? (
+                      <Drop size={20} color="#5CBAF2" weight="fill" />
+                    ) : (
+                      <Text style={styles.logEmoji}>{item.emoji}</Text>
+                    )}
+                  </View>
                   <Text style={styles.logTime}>{timeStr}</Text>
                   <Text style={styles.logLabel}>{item.label}</Text>
                   {item.detail ? (
@@ -507,9 +502,9 @@ export default function DashboardScreen() {
                   {/* Tab Selector */}
                   <View style={styles.tabRow}>
                     {([
-                      { key: 'water' as ModalTab, label: '💧 Su', },
-                      { key: 'beverage' as ModalTab, label: '☕ İçecek', },
-                      { key: 'exercise' as ModalTab, label: '🏃 Egzersiz', },
+                      { key: 'water' as ModalTab, label: 'Su' },
+                      { key: 'beverage' as ModalTab, label: '☕ İçecek' },
+                      { key: 'exercise' as ModalTab, label: '🏃 Egzersiz' },
                     ]).map((tab) => (
                       <TouchableOpacity
                         key={tab.key}
@@ -1064,9 +1059,13 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
     gap: spacing.sm,
   },
+  logEmojiBox: {
+    width: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   logEmoji: {
     fontSize: 16,
-    width: 24,
   },
   logTime: {
     fontFamily: typography.family.primary,

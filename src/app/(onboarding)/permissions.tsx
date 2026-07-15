@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { colors } from '../../design-system/theme/colors';
@@ -30,6 +30,23 @@ const features = [
 export default function PermissionsScreen() {
   const router = useRouter();
   const setOnboarded = useAppStore((s) => s.setOnboarded);
+  const [isChecking, setIsChecking] = useState(true);
+
+  useEffect(() => {
+    const checkExisting = async () => {
+      const alreadyGranted = await NotificationManager.checkPermissions();
+      if (alreadyGranted) {
+        setOnboarded(true);
+        setTimeout(() => {
+          NotificationManager.scheduleDailyReminders();
+        }, 500);
+        router.replace('/(tabs)' as any);
+      } else {
+        setIsChecking(false);
+      }
+    };
+    checkExisting();
+  }, []);
 
   const handleEnable = async () => {
     const granted = await NotificationManager.requestPermissions();
@@ -52,6 +69,10 @@ export default function PermissionsScreen() {
     }, 500);
     router.replace('/(tabs)' as any);
   };
+
+  if (isChecking) {
+    return <View style={styles.container} />; // Or a simple loader if preferred
+  }
 
   return (
     <View style={styles.container}>

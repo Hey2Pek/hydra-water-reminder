@@ -106,6 +106,23 @@ export class NotificationManager {
   }
 
   /**
+   * Checks if permission to show notifications is already granted.
+   */
+  static async checkPermissions(): Promise<boolean> {
+    if (!Notifications) {
+      return true; // Simulate true in Expo Go if notifications not linked
+    }
+
+    try {
+      const { status } = await Notifications.getPermissionsAsync();
+      return status === 'granted';
+    } catch (error) {
+      console.error('[NotificationManager] Error checking permissions:', error);
+      return false;
+    }
+  }
+
+  /**
    * Cancels all scheduled notifications.
    */
   static async cancelAll() {

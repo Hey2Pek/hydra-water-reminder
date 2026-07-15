@@ -7,21 +7,22 @@ import {
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { useAppStore } from '../../store/useAppStore';
+import { Drop as DropIcon, FireSimple as FireSimpleIcon, Plus as PlusIcon, ChartBar as ChartBarIcon, Gear as GearIcon } from 'phosphor-react-native';
+
 
 const { width } = Dimensions.get('window');
 
 interface TabIconProps {
-  icon: string;
+  IconComponent: React.ElementType;
   label: string;
   focused: boolean;
 }
 
-function TabIcon({ icon, label, focused }: TabIconProps) {
+function TabIcon({ IconComponent, label, focused }: TabIconProps) {
+  const color = focused ? colors.tabBarActive : colors.tabBarInactive;
   return (
     <View style={styles.tabIconContainer}>
-      <Text style={[styles.tabIcon, focused && styles.tabIconActive]}>
-        {icon}
-      </Text>
+      <IconComponent size={26} color={color} weight={focused ? "fill" : "regular"} />
       <Text style={[styles.tabLabel, focused && styles.tabLabelActive]}>
         {label}
       </Text>
@@ -40,7 +41,7 @@ function AddButton() {
       activeOpacity={0.8}
     >
       <View style={styles.addButtonInner}>
-        <Text style={styles.addButtonIcon}>+</Text>
+        <PlusIcon size={32} color={colors.textInverse} weight="bold" />
       </View>
     </TouchableOpacity>
   );
@@ -61,7 +62,7 @@ export default function TabsLayout() {
         name="index"
         options={{
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon="💧" label="Ana Sayfa" focused={focused} />
+            <TabIcon IconComponent={DropIcon} label="Ana Sayfa" focused={focused} />
           ),
         }}
       />
@@ -69,7 +70,7 @@ export default function TabsLayout() {
         name="streak"
         options={{
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon="🔥" label="Seri" focused={focused} />
+            <TabIcon IconComponent={FireSimpleIcon} label="Seri" focused={focused} />
           ),
         }}
       />
@@ -93,7 +94,7 @@ export default function TabsLayout() {
         name="analytics"
         options={{
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon="📊" label="Analiz" focused={focused} />
+            <TabIcon IconComponent={ChartBarIcon} label="Analiz" focused={focused} />
           ),
         }}
       />
@@ -101,7 +102,7 @@ export default function TabsLayout() {
         name="settings"
         options={{
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon="⚙️" label="Ayarlar" focused={focused} />
+            <TabIcon IconComponent={GearIcon} label="Ayarlar" focused={focused} />
           ),
         }}
       />
@@ -124,13 +125,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-  },
-  tabIcon: {
-    fontSize: 20,
-    opacity: 0.5,
-  },
-  tabIconActive: {
-    opacity: 1,
   },
   tabLabel: {
     fontFamily: typography.family.primary,
@@ -163,12 +157,5 @@ const styles = StyleSheet.create({
     elevation: 8,
     borderWidth: 4,
     borderColor: colors.tabBarBackground,
-  },
-  addButtonIcon: {
-    fontSize: 30,
-    color: colors.textInverse,
-    fontWeight: typography.weights.bold as any,
-    lineHeight: 32,
-    marginTop: -1,
   },
 });

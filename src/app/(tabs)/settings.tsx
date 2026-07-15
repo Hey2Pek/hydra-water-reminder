@@ -550,7 +550,7 @@ const styles = StyleSheet.create({
   saveButton: { flex: 2, borderRadius: 14, height: 52, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.primary },
   saveButtonText: { fontFamily: typography.family.primary, fontSize: typography.sizes.body, color: colors.textInverse, fontWeight: typography.weights.bold as any },
   
-  groupLabel: { fontFamily: typography.family.heading, fontSize: typography.sizes.h4, color: colors.textPrimary, fontWeight: typography.weights.bold as any, marginTop: spacing.lg, marginBottom: spacing.md },
+  groupLabel: { fontFamily: typography.family.heading, fontSize: typography.sizes.h3, color: colors.textPrimary, fontWeight: typography.weights.bold as any, marginTop: spacing.lg, marginBottom: spacing.md },
   fieldLabel: { fontFamily: typography.family.primary, fontSize: 10, color: colors.textTertiary, letterSpacing: 2, fontWeight: typography.weights.semiBold as any, marginBottom: spacing.sm, marginTop: spacing.md },
   
   divider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.xl },
