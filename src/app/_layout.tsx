@@ -1,29 +1,83 @@
-import { Stack } from 'expo-router';
+import { Stack, useRouter, useSegments } from 'expo-router';
 import { useAppStore } from '../store/useAppStore';
 import { colors } from '../design-system/theme/colors';
-import { useEffect, useRef } from 'react';
-import { useRouter, useSegments } from 'expo-router';
+import { useCallback, useEffect, useRef } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 import { NotificationManager } from '../core/notifications/notificationManager';
+import { refreshStoredLocation } from '../core/location/locationService';
+import { ensureBackgroundLocationTracking } from '../core/location/locationTasks';
+
+const WEATHER_REFRESH_INTERVAL = 60 * 60 * 1000;
 
 export default function RootLayout() {
+  const hasHydrated = useAppStore((state) => state.hasHydrated);
   const isOnboarded = useAppStore((state) => state.isOnboarded);
   const checkAndResetDay = useAppStore((state) => state.checkAndResetDay);
+  const locationMode = useAppStore((state) => state.locationMode);
+  const backgroundLocationEnabled = useAppStore((state) => state.backgroundLocationEnabled);
+  const weatherUpdatedAt = useAppStore((state) => state.weatherUpdatedAt);
+  const notificationsEnabled = useAppStore((state) => state.notificationsEnabled);
+  const notificationFrequency = useAppStore((state) => state.notificationFrequency);
+  const customNotificationInterval = useAppStore((state) => state.customNotificationInterval);
+  const focusModeEnabled = useAppStore((state) => state.focusModeEnabled);
+  const wakeUpTime = useAppStore((state) => state.userProfile.wakeUpTime);
+  const bedTime = useAppStore((state) => state.userProfile.bedTime);
   const segments = useSegments();
   const router = useRouter();
   const appState = useRef(AppState.currentState);
+
+  const refreshHydrationContext = useCallback(async (signal?: AbortSignal) => {
+    if (locationMode === 'off') return;
+
+    try {
+      await refreshStoredLocation(signal);
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      console.warn('[RootLayout] Location/weather refresh failed:', error);
+    }
+  }, [locationMode]);
+
+  useEffect(() => {
+    if (!hasHydrated || !isOnboarded) return;
+    const controller = new AbortController();
+    refreshHydrationContext(controller.signal);
+    return () => controller.abort();
+  }, [hasHydrated, isOnboarded, refreshHydrationContext]);
+
+  useEffect(() => {
+    if (!hasHydrated || !isOnboarded || !backgroundLocationEnabled) return;
+    ensureBackgroundLocationTracking().catch((error) => {
+      console.warn('[RootLayout] Background location setup failed:', error);
+    });
+  }, [backgroundLocationEnabled, hasHydrated, isOnboarded]);
 
   // ── Initialize notifications & check for day change on mount ──
   useEffect(() => {
     NotificationManager.init();
     // Check if we need to reset daily data (e.g. app wasn't opened since yesterday)
     checkAndResetDay();
-    // Ensure daily reminders are scheduled (safe to call multiple times —
-    // it cancels existing ones first, so no duplicates)
-    if (isOnboarded) {
+  }, [checkAndResetDay]);
+
+  useEffect(() => {
+    if (!hasHydrated) return;
+
+    // NotificationManager reads the latest store snapshot. Keeping this
+    // side-effect at the app boundary avoids a store <-> service cycle.
+    const timer = setTimeout(() => {
       NotificationManager.scheduleDailyReminders();
-    }
-  }, []);
+    }, 100);
+
+    return () => clearTimeout(timer);
+  }, [
+    bedTime,
+    customNotificationInterval,
+    focusModeEnabled,
+    hasHydrated,
+    isOnboarded,
+    notificationFrequency,
+    notificationsEnabled,
+    wakeUpTime,
+  ]);
 
   // ── Listen for app returning from background ──
   // When user reopens the app after midnight, this ensures the day resets
@@ -35,12 +89,15 @@ export default function RootLayout() {
       ) {
         console.log('[RootLayout] App came to foreground — checking day reset.');
         checkAndResetDay();
+        if (!weatherUpdatedAt || Date.now() - weatherUpdatedAt >= WEATHER_REFRESH_INTERVAL) {
+          refreshHydrationContext();
+        }
       }
       appState.current = nextState;
     });
 
     return () => subscription.remove();
-  }, [checkAndResetDay]);
+  }, [checkAndResetDay, refreshHydrationContext, weatherUpdatedAt]);
 
   // ── Fallback: periodic check for apps left open past midnight ──
   useEffect(() => {
@@ -53,15 +110,17 @@ export default function RootLayout() {
 
   // ── Routing guard ──
   useEffect(() => {
-    const inOnboardingGroup = segments[0] === '(onboarding)';
-    const inTabsGroup = segments[0] === '(tabs)';
+    if (!hasHydrated) return;
 
+    const inOnboardingGroup = segments[0] === '(onboarding)';
     if (!isOnboarded && !inOnboardingGroup) {
       router.replace('/(onboarding)' as any);
     } else if (isOnboarded && inOnboardingGroup) {
       router.replace('/(tabs)' as any);
     }
-  }, [isOnboarded, segments]);
+  }, [hasHydrated, isOnboarded, router, segments]);
+
+  if (!hasHydrated) return null;
 
   return (
     <Stack

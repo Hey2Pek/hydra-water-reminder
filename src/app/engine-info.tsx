@@ -1,34 +1,33 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Dimensions } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../design-system/theme/colors';
 import { typography } from '../design-system/theme/typography';
 import { spacing } from '../design-system/theme/spacing';
 
-const { height } = Dimensions.get('window');
-
 interface InfoSectionProps {
   emoji: string;
   title: string;
-  desc: string;
+  description: string;
   details: string[];
 }
 
-function InfoSection({ emoji, title, desc, details }: InfoSectionProps) {
+function InfoSection({ emoji, title, description, details }: InfoSectionProps) {
   return (
     <View style={styles.sectionCard}>
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionEmoji}>{emoji}</Text>
         <View style={styles.sectionTitleContainer}>
           <Text style={styles.sectionTitle}>{title}</Text>
-          <Text style={styles.sectionDesc}>{desc}</Text>
+          <Text style={styles.sectionDescription}>{description}</Text>
         </View>
       </View>
       <View style={styles.detailsList}>
-        {details.map((item, index) => (
-          <View key={index} style={styles.detailRow}>
+        {details.map((detail) => (
+          <View key={detail} style={styles.detailRow}>
             <View style={styles.bulletPoint} />
-            <Text style={styles.detailText}>{item}</Text>
+            <Text selectable style={styles.detailText}>{detail}</Text>
           </View>
         ))}
       </View>
@@ -38,235 +37,186 @@ function InfoSection({ emoji, title, desc, details }: InfoSectionProps) {
 
 export default function EngineInfoScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   return (
-    <View style={styles.wrapper}>
-      {/* Header */}
+    <ScrollView
+      style={styles.scroll}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={[
+        styles.container,
+        { paddingTop: Math.max(insets.top, spacing.lg), paddingBottom: insets.bottom + spacing.xxl },
+      ]}
+      showsVerticalScrollIndicator={false}
+    >
+      <TouchableOpacity style={styles.backButton} onPress={() => router.back()} activeOpacity={0.7}>
+        <Text style={styles.backButtonText}>←</Text>
+      </TouchableOpacity>
+
       <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => router.back()}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.backButtonText}>←</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Hydra Algoritması</Text>
-        <Text style={styles.headerSubtitle}>
-          Kişiselleştirilmiş su tüketim planınızın arkasındaki tıp ve spor bilimleri prensipleri.
+        <Text style={styles.title}>Hydra Algoritması</Text>
+        <Text style={styles.subtitle}>
+          Günlük hedefinizin hangi tahminlerden ve gerçek zamanlı verilerden oluştuğunu şeffaf biçimde görün.
         </Text>
       </View>
 
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.container}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Intro */}
-        <View style={styles.introCard}>
-          <Text style={styles.introText}>
-            Hydra, herkese standart "günde 2 litre iç" tavsiyesinde bulunmaz. 
-            Algoritmamız biyolojiniz, günlük alışkanlıklarınız, uyanık kaldığınız süre ve 
-            anlık çevresel faktörlere göre çalışan akıllı bir hidrasyon motorudur.
-          </Text>
-        </View>
+      <View style={styles.noticeCard}>
+        <Text selectable style={styles.noticeText}>
+          Hydra bir tıbbi tanı aracı değildir. Baz hedefi anlaşılır bir kilo tahminiyle oluşturur;
+          gerçekleşen egzersizleri ve saatlik hava maruziyetini ayrı katmanlar olarak ekler.
+        </Text>
+      </View>
 
-        {/* Section 1: Bazal İhtiyaç */}
-        <InfoSection
-          emoji="⚖️"
-          title="Bazal Su İhtiyacı"
-          desc="Vücudunuzun temel yaşamsal faaliyetlerini sürdürmek için gereken su miktarı."
-          details={[
-            "Kilo Çarpanı: Kilonuzun her bir kilogramı için 33 ml su hesaplanır.",
-            "Cinsiyet Dengelemesi: Kas ve yağ kütlesi oranına göre erkeklerde hedef %5 artırılır, kadınlarda %5 azaltılır.",
-            "Yaş Etkisi: Hücresel su tutma oranına bağlı olarak 18 yaş altında %5 artırılır, 40 yaş üstünde %3, 55 yaş üstünde %7 azaltılır.",
-            "Boy Etkisi: Vücut yüzey alanına bağlı trans-epidermal su kaybını dengelemek amacıyla boyu 180 cm üzerindekilere +100 ml eklenir."
-          ]}
-        />
+      <InfoSection
+        emoji="⚖️"
+        title="Baz Su Hedefi"
+        description="Günlük sade su alışkanlığı için sabit başlangıç değeri."
+        details={[
+          'Kilo başına 30 ml, tüketici uygulaması için şeffaf bir başlangıç tahmini olarak kullanılır.',
+          'Baz tahmin 1500–3500 ml arasında sınırlandırılır ve 50 ml’ye yuvarlanır.',
+          'Boy, yaş, varsayılan egzersiz süresi ve terleme seviyesi hedefi üst üste çarpmaz.',
+          'Gerçek ihtiyaç; beslenme, sağlık durumu ve kişisel sıvı kaybına göre değişebilir.',
+        ]}
+      />
 
-        {/* Section 2: Dinamik Faktörler */}
-        <InfoSection
-          emoji="🏃‍♂️"
-          title="Yaşam Tarzı ve Dinamik Etkenler"
-          desc="Gün içindeki hareketliliğiniz ve alışkanlıklarınıza göre yapılan hassas güncellemeler."
-          details={[
-            "Aktivite Seviyesi: Hareketsiz yaşamdan profesyonel sporculuğa uzanan seviyede hedefiniz %8 ile %40 oranında dinamik olarak artırılır.",
-            "Egzersiz Süresi: Antrenman yaptığınız her 30 dakika için hedefinize +200 ml eklenir.",
-            "Kafein & Alkol Telafisi: Kahve, çay ve alkolün idrar söktürücü (dehidre edici) etkisini dengelemek için kahve fincanı başına +80 ml, alkollü kadeh başına +150 ml eklenir."
-          ]}
-        />
+      <InfoSection
+        emoji="🏃"
+        title="Aktivite ve Egzersiz"
+        description="Aynı hareket kaybının iki kez sayılmasını önleyen katman."
+        details={[
+          'Günlük aktivite seviyesine yüzde çarpanı yerine tek seferlik, sınırlı bir hareket payı eklenir.',
+          'Yalnızca gerçekten kaydettiğiniz antrenmanlar; süre, mesafe veya seçilen tempo ve aktiviteye özel MET değerine göre eklenir.',
+          'Boy-kilo oranı ve profilinizdeki terleme eğilimi tahmini sınırlı oranlarda kişiselleştirir.',
+          'Kişisel terleme hızı bilinmiyorsa egzersiz değerleri muhafazakâr tahminlerdir.',
+          'Ateş ve özel sağlık durumları genel formülle otomatik yükseltilmez; sağlık uzmanı önerisi önceliklidir.',
+        ]}
+      />
 
-        {/* Section 3: Çevresel Faktörler */}
-        <InfoSection
-          emoji="🌡️"
-          title="Çevresel ve Anlık Koşullar"
-          desc="Yaşadığınız yerdeki hava durumu ve fiziksel aktivite verileriniz."
-          details={[
-            "Sıcaklık Artışı: Hava sıcaklığı 28°C üzerine çıktığında, aşırı terleme kaybını önlemek amacıyla her bir derece için hedefe +50 ml eklenir.",
-            "Nem Oranı: Düşük nem oranı cildin kurumasına sebep olduğundan, nem oranı %50'nin altına indiğinde hedef %3 ile %8 oranında artırılır.",
-            "Günlük Adım Sayısı: Akıllı saat veya telefondan gelen adım verilerinizde, her 4000 adımda bir hedefinize +200 ml yansıtılır."
-          ]}
-        />
+      <InfoSection
+        emoji="🌡️"
+        title="Saatlik Hava Maruziyeti"
+        description="Sıcaklık ve nem bütün güne tek seferde uygulanmaz."
+        details={[
+          'Uyanma ve uyuma saatleri arasındaki her saat ayrı değerlendirilir.',
+          'Sıcaklık ve nemi ayrı ayrı çarpmak yerine hissedilen sıcaklık kullanılır.',
+          'Dış hava verisinin bütün saati dışarıda geçirdiğiniz anlamına gelmediği kabul edilir.',
+          'Günlük hava eklemesi 750 ml ile sınırlandırılır.',
+          'Saatlik sıcaklık, nem ve hissedilen sıcaklık verileri Open-Meteo tarafından sağlanır.',
+        ]}
+      />
 
-        {/* Section 4: İçecek Telafi Sistemi */}
-        <InfoSection
-          emoji="☕"
-          title="İçecek Telafi Sistemi"
-          desc="Kafeinli ve alkollü içeceklerin diüretik etkisini dengelemek için gereken ek su miktarı."
-          details={[
-            "Filtre Kahve: Yüksek kafein (95-165mg) nedeniyle fincan başına +80ml ek su gerektirir.",
-            "Siyah Çay: Orta seviye kafein (40-70mg). Bardak başına +40ml eklenir. Düzenli tüketimde tolerans gelişir.",
-            "Yeşil Çay / Matcha: Hafif-orta diüretik etki. +30-40ml telafi yeterlidir.",
-            "Enerji İçeceği: Yüksek kafein + şeker kombinasyonu güçlü diüretik yaratır. +100ml eklenir.",
-            "Bira: Alkol vasopressin hormonunu baskılar. Bardak başına +120ml su eklenir.",
-            "Şarap: %13 ABV ile net ~100ml sıvı kaybı. +150ml telafi önerilir.",
-            "Sert İçki (Rakı, Viski): En güçlü diüretik etki. Kadeh başına +200ml gerekir.",
-            "Süt ve Meyve Suyu: Diüretik etkisi yok — hatta süt suydan bile daha iyi hidrate eder."
-          ]}
-        />
+      <InfoSection
+        emoji="📍"
+        title="Şehir Değişikliği"
+        description="Geçmiş korunur, yalnızca kalan zaman yeniden planlanır."
+        details={[
+          'Tamamlanmış saatlerin hava etkisi kilitlenir ve geriye dönük değiştirilmez.',
+          'Yeni konum algılandığında değişiklik anından uyku saatine kadar yeni tahmin kullanılır.',
+          'Aynı konumda yapılan kontroller hedefi sürekli ileri geri oynatmaz.',
+          'Yeni hedef, o ana kadar içilmiş su miktarının altına düşürülmez.',
+        ]}
+      />
 
-        {/* Section 5: Dinamik Hedef */}
-        <InfoSection
-          emoji="🎯"
-          title="Dinamik Günlük Hedef"
-          desc="Hedefiniz gün içinde tükettiğiniz içecekler ve yaptığınız egzersizlerle otomatik olarak güncellenir."
-          details={[
-            "Baz Hedef: Onboarding sırasında fiziksel özelliklerinize ve yaşam tarzınıza göre hesaplanan sabit başlangıç değeri.",
-            "İçecek Etkisi: Gün içinde kaydettiğiniz her kafeinli veya alkollü içecek, hedefinize bilimsel olarak hesaplanmış bir telafi miktarı ekler.",
-            "Egzersiz Etkisi: Spor türüne göre (koşu, yüzme, yoga vb.) dakika başına farklı oranlarda ek su ihtiyacı hesaplanır.",
-            "Anlık Güncelleme: Bir içecek veya egzersiz kaydettiğinizde hedefiniz anında güncellenir ve kalan su miktarınız yeniden dağıtılır.",
-            "Gün Sonu Sıfırlama: Yeni gün başladığında hedefiniz baz değerine döner ve sıfırdan başlar."
-          ]}
-        />
+      <InfoSection
+        emoji="☕"
+        title="İçeceklerin Etkisi"
+        description="Kafeinli içecekler otomatik olarak dehidrasyon kabul edilmez."
+        details={[
+          'Orta miktardaki kahve ve çay için sabit ek su hedefi oluşturulmaz.',
+          'Enerji içecekleri kafein ve şeker nedeniyle ölçülü tüketilmelidir.',
+          'Alkol için gösterilen telafi miktarı sınırlı bir wellness tahminidir.',
+          'Uygulamanın ana hedefi sade su alışkanlığıdır; diğer içecek kayıtları bilgilendirme amaçlıdır.',
+        ]}
+      />
 
-        {/* Section 6: Biyoritim Dağılımı */}
-        <InfoSection
-          emoji="🧠"
-          title="Kronobiyolojik Zamanlama"
-          desc="Günlük su hedefinizin uyanık olduğunuz saatlere akıllıca dağıtılması."
-          details={[
-            "Uykudan Sonra Yenilenme: Gece uykusundaki 7-8 saatlik sıvı kaybını hızla kapatmak amacıyla sabah ilk saatteki su porsiyonu en yüksek orandadır (1.8x).",
-            "Öğle Zirvesi: Fiziksel ve zihinsel odaklanmanın en yüksek olduğu öğle saatlerinde dehidrasyon baş ağrısını önlemek için porsiyonlar yüksek tutulur (1.4x).",
-            "Noktüri Önleme: Yatma vaktinden önceki son 1-2 saatte, gece uykusunun idrar ihtiyacı nedeniyle bölünmesini önlemek için su porsiyonları minimum seviyeye indirilir (0.4x)."
-          ]}
-        />
-      </ScrollView>
-    </View>
+      <InfoSection
+        emoji="🕒"
+        title="Günlük Zamanlama"
+        description="Hedef uyanık olduğunuz saatlere dağıtılır."
+        details={[
+          'Sabah porsiyonları gece boyunca oluşan sıvı açığını nazikçe kapatacak biçimde daha yüksektir.',
+          'Tükettiğiniz miktar değiştikçe yalnızca gelecekteki içme dilimleri yeniden dağıtılır.',
+          'Uyku öncesinde gece idrara kalkma riskini azaltmak için porsiyonlar küçültülür.',
+          'Yeni gün başladığında önceki günün hava maruziyeti taşınmaz ve yeni saatlik plan oluşturulur.',
+        ]}
+      />
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  wrapper: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: height * 0.08,
-    paddingBottom: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
+  scroll: { flex: 1, backgroundColor: colors.background },
+  container: { paddingHorizontal: spacing.lg, gap: spacing.lg },
   backButton: {
     width: 44,
     height: 44,
-    borderRadius: 12,
+    borderRadius: 13,
+    borderCurve: 'continuous',
     backgroundColor: colors.surface,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  backButtonText: {
-    fontFamily: typography.family.primary,
-    fontSize: 20,
-    color: colors.textPrimary,
-    marginTop: -2,
-  },
-  headerTitle: {
+  backButtonText: { fontFamily: typography.family.primary, fontSize: 22, color: colors.textPrimary },
+  header: { gap: spacing.xs },
+  title: {
     fontFamily: typography.family.heading,
     fontSize: typography.sizes.h1,
     color: colors.textPrimary,
-    fontWeight: typography.weights.bold as any,
+    fontWeight: typography.weights.bold as never,
     letterSpacing: -0.5,
   },
-  headerSubtitle: {
+  subtitle: {
     fontFamily: typography.family.primary,
     fontSize: typography.sizes.body,
     color: colors.textSecondary,
-    lineHeight: 22,
-    marginTop: spacing.xs,
+    lineHeight: 23,
   },
-  scroll: {
-    flex: 1,
-  },
-  container: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.xxl,
-  },
-  introCard: {
+  noticeCard: {
     backgroundColor: colors.primaryMuted,
     borderRadius: 18,
-    borderWidth: 1,
-    borderColor: 'rgba(168, 199, 250, 0.08)',
+    borderCurve: 'continuous',
     padding: spacing.lg,
-    marginBottom: spacing.xl,
   },
-  introText: {
+  noticeText: {
     fontFamily: typography.family.primary,
     fontSize: typography.sizes.body,
     color: colors.textSecondary,
-    lineHeight: 24,
+    lineHeight: 23,
   },
   sectionCard: {
     backgroundColor: colors.surface,
     borderRadius: 20,
+    borderCurve: 'continuous',
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.lg,
-    marginBottom: spacing.lg,
+    gap: spacing.lg,
   },
-  sectionHeader: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    marginBottom: spacing.lg,
-    alignItems: 'flex-start',
-  },
-  sectionEmoji: {
-    fontSize: 28,
-  },
-  sectionTitleContainer: {
-    flex: 1,
-  },
+  sectionHeader: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
+  sectionEmoji: { fontSize: 28 },
+  sectionTitleContainer: { flex: 1, gap: 3 },
   sectionTitle: {
     fontFamily: typography.family.heading,
     fontSize: typography.sizes.h3,
     color: colors.textPrimary,
-    fontWeight: typography.weights.semiBold as any,
-    letterSpacing: -0.3,
+    fontWeight: typography.weights.semiBold as never,
   },
-  sectionDesc: {
+  sectionDescription: {
     fontFamily: typography.family.primary,
     fontSize: typography.sizes.caption,
     color: colors.textTertiary,
-    marginTop: 2,
-    lineHeight: 16,
+    lineHeight: 17,
   },
-  detailsList: {
-    gap: spacing.md,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    alignItems: 'flex-start',
-  },
+  detailsList: { gap: spacing.md },
+  detailRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
   bulletPoint: {
     width: 6,
     height: 6,
     borderRadius: 3,
     backgroundColor: colors.primary,
-    marginTop: 8,
+    marginTop: 7,
   },
   detailText: {
     flex: 1,

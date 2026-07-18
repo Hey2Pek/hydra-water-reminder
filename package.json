@@ -1,25 +1,28 @@
 {
   "name": "hydra-app",
   "main": "expo-router/entry",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "dependencies": {
-    "@expo/ui": "~56.0.14",
+    "@expo/ui": "~56.0.22",
     "@react-native-async-storage/async-storage": "2.2.0",
-    "expo": "~56.0.5",
-    "expo-blur": "~56.0.3",
+    "expo": "~56.0.16",
+    "expo-background-task": "~56.0.22",
+    "expo-blur": "~56.0.4",
     "expo-constants": "~56.0.16",
     "expo-device": "~56.0.4",
     "expo-font": "~56.0.5",
     "expo-glass-effect": "~56.0.4",
     "expo-haptics": "~56.0.3",
-    "expo-image": "~56.0.9",
-    "expo-linking": "~56.0.12",
-    "expo-notifications": "~56.0.14",
-    "expo-router": "~56.2.7",
-    "expo-splash-screen": "~56.0.10",
+    "expo-image": "~56.0.11",
+    "expo-linking": "~56.0.15",
+    "expo-location": "~56.0.21",
+    "expo-notifications": "~56.0.21",
+    "expo-router": "~56.2.15",
+    "expo-splash-screen": "~56.0.13",
     "expo-status-bar": "~56.0.4",
-    "expo-symbols": "~56.0.5",
+    "expo-symbols": "~56.0.6",
     "expo-system-ui": "~56.0.5",
+    "expo-task-manager": "~56.0.22",
     "expo-web-browser": "~56.0.5",
     "lottie-react-native": "~7.3.4",
     "lucide-react-native": "^1.16.0",
@@ -28,7 +31,6 @@
     "react-dom": "19.2.3",
     "react-native": "0.85.3",
     "react-native-gesture-handler": "~2.31.1",
-    "react-native-mmkv": "^4.3.1",
     "react-native-reanimated": "4.3.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "4.25.2",
@@ -38,7 +40,12 @@
     "zustand": "^5.0.13"
   },
   "devDependencies": {
+    "@types/jest": "29.5.14",
     "@types/react": "~19.2.2",
+    "eslint": "^9.39.5",
+    "eslint-config-expo": "~56.0.4",
+    "jest": "~29.7.0",
+    "jest-expo": "~56.0.5",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -47,7 +54,13 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "typecheck": "tsc --noEmit",
+    "test": "jest --runInBand",
+    "test:watch": "jest --watch"
+  },
+  "jest": {
+    "preset": "jest-expo"
   },
   "private": true
 }

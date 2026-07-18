@@ -2,7 +2,7 @@
   "expo": {
     "name": "hydra-app",
     "slug": "hydra-app",
-    "version": "1.0.8",
+    "version": "1.1.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "hydraapp",
@@ -22,7 +22,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.hydraapp"
+      "package": "com.emirhanguler.hydra"
     },
     "web": {
       "output": "static",
@@ -45,7 +45,19 @@
         {
           "sounds": []
         }
-      ]
+      ],
+      "expo-image",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Hydra, bulunduğunuz yerdeki hava koşullarına göre günlük su hedefinizi uyarlamak için yaklaşık konumunuzu kullanır.",
+          "locationAlwaysAndWhenInUsePermission": "Hydra, şehir değiştirdiğinizde yalnızca kalan saatlerin su hedefini güncellemek için konum değişikliklerini arka planda algılar.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": false
+        }
+      ],
+      "expo-background-task"
     ],
     "experiments": {
       "typedRoutes": true,

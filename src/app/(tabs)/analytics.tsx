@@ -1,5 +1,5 @@
-import React, { useMemo, useState, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, Dimensions, Pressable, PanResponder } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, PanResponder } from 'react-native';
 import { Lightbulb } from 'phosphor-react-native';
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
@@ -7,7 +7,6 @@ import { spacing } from '../../design-system/theme/spacing';
 import { useAppStore } from '../../store/useAppStore';
 import { HydrationEngine } from '../../core/ai/hydrationEngine';
 
-const { width } = Dimensions.get('window');
 const BAR_MAX_HEIGHT = 120;
 
 export default function AnalyticsScreen() {
@@ -18,7 +17,7 @@ export default function AnalyticsScreen() {
 
   const minWeekOffset = useMemo(() => {
     if (history.length === 0) return 0;
-    let minTimestamp = Date.now();
+    let minTimestamp = Number.POSITIVE_INFINITY;
     for (const record of history) {
       const recordDate = new Date(record.date);
       if (recordDate.getTime() < minTimestamp) {
@@ -97,6 +96,7 @@ export default function AnalyticsScreen() {
         consumed: totalConsumed,
         goal: lastGoal,
         isToday: isToday,
+        isFuture: dateStr > todayDateStr,
         dateStr: dateStr,
       });
     }
@@ -105,17 +105,20 @@ export default function AnalyticsScreen() {
   }, [history, consumed, dailyGoal, weekOffset]);
 
   const consistencyScore = useMemo(() => {
-    return HydrationEngine.calculateConsistencyScore(weekData);
+    return HydrationEngine.calculateConsistencyScore(
+      weekData.filter((day) => !day.isFuture)
+    );
   }, [weekData]);
 
   // Weekly stats
   const weeklyStats = useMemo(() => {
-    const total = weekData.reduce((sum, d) => sum + d.consumed, 0);
-    const avg = Math.round(total / weekData.length);
-    const daysOnTarget = weekData.filter(
+    const elapsedDays = weekData.filter((day) => !day.isFuture);
+    const total = elapsedDays.reduce((sum, d) => sum + d.consumed, 0);
+    const avg = elapsedDays.length > 0 ? Math.round(total / elapsedDays.length) : 0;
+    const daysOnTarget = elapsedDays.filter(
       (d) => d.consumed >= d.goal
     ).length;
-    return { total, avg, daysOnTarget };
+    return { total, avg, daysOnTarget, elapsedDays: elapsedDays.length };
   }, [weekData]);
 
   const dateRangeString = useMemo(() => {
@@ -211,10 +214,12 @@ export default function AnalyticsScreen() {
             <View style={styles.universalGoalLine} />
             
             {weekData.map((day, i) => {
-              const barHeight = Math.min(
-                Math.max((day.consumed / day.goal) * BAR_MAX_HEIGHT, 4),
-                BAR_MAX_HEIGHT
-              );
+              const barHeight = day.isFuture
+                ? 0
+                : Math.min(
+                    Math.max((day.consumed / day.goal) * BAR_MAX_HEIGHT, 4),
+                    BAR_MAX_HEIGHT
+                  );
               const hitGoal = day.consumed >= day.goal;
 
               return (
@@ -273,7 +278,9 @@ export default function AnalyticsScreen() {
           <Text style={styles.statLabel}>Günlük ortalama</Text>
         </View>
         <View style={styles.statCard}>
-          <Text style={styles.statValue}>{weeklyStats.daysOnTarget}/7</Text>
+          <Text style={styles.statValue}>
+            {weeklyStats.daysOnTarget}/{weeklyStats.elapsedDays}
+          </Text>
           <Text style={styles.statLabel}>Hedefe ulaşılan gün</Text>
         </View>
       </View>

@@ -2,6 +2,11 @@
 // Bilimsel araştırmalara dayalı içecek kataloğu.
 // Her içeceğin su ihtiyacına etkisi ve diüretik özellikleri tanımlanmıştır.
 
+import type {
+  ExerciseDistanceUnit,
+  ExerciseIntensity,
+} from './ai/exercise-hydration-engine';
+
 export type BeverageCategory = 'caffeine' | 'alcohol' | 'other';
 
 export interface BeverageType {
@@ -20,7 +25,9 @@ export interface ExercisePreset {
   id: string;
   name: string;
   emoji: string;
-  compensationPerMinuteMl: number; // Dakika başına ek su ihtiyacı (ml)
+  measurementKind: 'distance' | 'intensity';
+  distanceUnit?: ExerciseDistanceUnit;
+  defaultIntensity: ExerciseIntensity;
   description: string;
 }
 
@@ -33,9 +40,9 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     emoji: '☕',
     category: 'caffeine',
     defaultServingMl: 240,
-    waterCompensationMl: 80,
+    waterCompensationMl: 0,
     caffeinePerServingMg: 130,
-    description: 'Yüksek kafein diüretik etki yapar, idrar çıkışını artırır.',
+    description: 'Orta miktarda tüketildiğinde sıvı alımına katkıda bulunur.',
   },
   {
     id: 'espresso',
@@ -43,9 +50,9 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     emoji: '☕',
     category: 'caffeine',
     defaultServingMl: 30,
-    waterCompensationMl: 50,
+    waterCompensationMl: 0,
     caffeinePerServingMg: 63,
-    description: 'Küçük porsiyon ama yoğun kafein içerir.',
+    description: 'Küçük porsiyon ve yoğun kafein; otomatik ek su gerektirmez.',
   },
   {
     id: 'turkish_coffee',
@@ -53,9 +60,9 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     emoji: '☕',
     category: 'caffeine',
     defaultServingMl: 60,
-    waterCompensationMl: 60,
+    waterCompensationMl: 0,
     caffeinePerServingMg: 50,
-    description: 'Yoğun demleme yöntemi, orta-yüksek kafein seviyesi.',
+    description: 'Orta düzey kafein içerir; otomatik ek su gerektirmez.',
   },
   {
     id: 'black_tea',
@@ -63,9 +70,9 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     emoji: '🍵',
     category: 'caffeine',
     defaultServingMl: 200,
-    waterCompensationMl: 40,
+    waterCompensationMl: 0,
     caffeinePerServingMg: 55,
-    description: 'Orta düzey diüretik etki; günlük tüketimde tolerans gelişir.',
+    description: 'İçerdiği su günlük sıvı alımına katkıda bulunur.',
   },
   {
     id: 'green_tea',
@@ -73,9 +80,9 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     emoji: '🍵',
     category: 'caffeine',
     defaultServingMl: 200,
-    waterCompensationMl: 30,
+    waterCompensationMl: 0,
     caffeinePerServingMg: 35,
-    description: 'Hafif diüretik etki, antioksidan açısından zengin.',
+    description: 'Orta tüketimde hidrasyonu olumsuz etkilemesi beklenmez.',
   },
   {
     id: 'matcha',
@@ -83,9 +90,9 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     emoji: '🍵',
     category: 'caffeine',
     defaultServingMl: 240,
-    waterCompensationMl: 40,
+    waterCompensationMl: 0,
     caffeinePerServingMg: 70,
-    description: 'L-theanin içerir ama kafein seviyesi siyah çaya yakındır.',
+    description: 'Kafein içerir; otomatik ek su hedefi oluşturmaz.',
   },
   {
     id: 'energy_drink',
@@ -93,9 +100,9 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     emoji: '⚡',
     category: 'caffeine',
     defaultServingMl: 250,
-    waterCompensationMl: 100,
+    waterCompensationMl: 0,
     caffeinePerServingMg: 150,
-    description: 'Yüksek kafein + şeker kombinasyonu güçlü diüretik etki yaratır.',
+    description: 'Kafein ve şeker içerir; ek su yerine ölçülü tüketim önerilir.',
   },
   {
     id: 'cola',
@@ -103,9 +110,9 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     emoji: '🥤',
     category: 'caffeine',
     defaultServingMl: 330,
-    waterCompensationMl: 30,
+    waterCompensationMl: 0,
     caffeinePerServingMg: 35,
-    description: 'Düşük kafein ama yüksek şeker ozmotik etki yapabilir.',
+    description: 'Sıvı sağlar ancak yüksek şeker nedeniyle suyun yerini tutmamalıdır.',
   },
 
   // ── Alkollü İçecekler ──
@@ -164,63 +171,75 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
 ];
 
 // ─── Exercise Data ──────────────────────────────────────────
-// Her 30dk egzersiz için ~200ml ek su ihtiyacı temel alınmıştır.
-// Egzersiz türüne göre terleme oranları farklılaşır.
+// Mesafe destekleyen aktivitelerde hızdan MET, diğerlerinde seçilen yoğunluk
+// kullanılır. Su tahmini merkezi egzersiz hidrasyon motorunda yapılır.
 export const EXERCISE_PRESETS: ExercisePreset[] = [
   {
     id: 'walking',
     name: 'Yürüyüş',
     emoji: '🚶',
-    compensationPerMinuteMl: 4, // ~120ml / 30dk
+    measurementKind: 'distance',
+    distanceUnit: 'km',
+    defaultIntensity: 'moderate',
     description: 'Hafif tempo, düşük terleme.',
   },
   {
     id: 'running',
     name: 'Koşu',
     emoji: '🏃',
-    compensationPerMinuteMl: 8, // ~240ml / 30dk
+    measurementKind: 'distance',
+    distanceUnit: 'km',
+    defaultIntensity: 'vigorous',
     description: 'Yüksek tempo, yoğun terleme.',
   },
   {
     id: 'cycling',
     name: 'Bisiklet',
     emoji: '🚴',
-    compensationPerMinuteMl: 7, // ~210ml / 30dk
+    measurementKind: 'distance',
+    distanceUnit: 'km',
+    defaultIntensity: 'moderate',
     description: 'Orta-yüksek tempo, rüzgar etkisi.',
   },
   {
     id: 'swimming',
     name: 'Yüzme',
     emoji: '🏊',
-    compensationPerMinuteMl: 5, // ~150ml / 30dk
+    measurementKind: 'distance',
+    distanceUnit: 'm',
+    defaultIntensity: 'moderate',
     description: 'Suda terleme fark edilmez ama gerçekleşir.',
   },
   {
     id: 'gym',
     name: 'Ağırlık / Fitness',
     emoji: '🏋️',
-    compensationPerMinuteMl: 7, // ~210ml / 30dk
+    measurementKind: 'intensity',
+    defaultIntensity: 'moderate',
     description: 'Ağır setlerde yoğun terleme.',
   },
   {
     id: 'yoga',
     name: 'Yoga / Pilates',
     emoji: '🧘',
-    compensationPerMinuteMl: 3, // ~90ml / 30dk
+    measurementKind: 'intensity',
+    defaultIntensity: 'light',
     description: 'Düşük yoğunlukta, minimal terleme.',
   },
   {
     id: 'team_sport',
     name: 'Takım Sporu',
     emoji: '⚽',
-    compensationPerMinuteMl: 9, // ~270ml / 30dk
+    measurementKind: 'intensity',
+    defaultIntensity: 'vigorous',
     description: 'Futbol, basketbol vb. — yoğun koşu ve terleme.',
   },
   {
     id: 'other_exercise',
     name: 'Diğer Egzersiz',
     emoji: '💪',
-    compensationPerMinuteMl: 6, // ~180ml / 30dk — genel ortalama
+    measurementKind: 'intensity',
+    defaultIntensity: 'moderate',
     description: 'Genel egzersiz, ortalama terleme oranı.',
   },
 ];

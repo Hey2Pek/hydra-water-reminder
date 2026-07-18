@@ -13,10 +13,10 @@ const { height } = Dimensions.get('window');
 
 const activityOptions: { label: string; desc: string; value: ActivityLevel }[] = [
   { label: 'Hareketsiz', desc: 'Masa başı iş, minimum hareket', value: 'sedentary' },
-  { label: 'Az Aktif', desc: 'Hafif yürüyüşler, günlük hareketlilik', value: 'light' },
-  { label: 'Orta Aktif', desc: 'Haftada 3-4 gün düzenli egzersiz', value: 'moderate' },
-  { label: 'Çok Aktif', desc: 'Haftada 5-6 gün yoğun antrenman', value: 'active' },
-  { label: 'Süper Aktif', desc: 'Profesyonel sporcu seviyesinde antrenman', value: 'very_active' },
+  { label: 'Az Aktif', desc: 'Kısa yürüyüşler, çoğunlukla oturarak geçen gün', value: 'light' },
+  { label: 'Orta Aktif', desc: 'Sık ayakta kalma ve hareketli günlük rutin', value: 'moderate' },
+  { label: 'Çok Aktif', desc: 'Uzun yürüyüşler veya fiziksel iş', value: 'active' },
+  { label: 'Süper Aktif', desc: 'Günün büyük bölümünde yoğun fiziksel hareket', value: 'very_active' },
 ];
 
 const sweatOptions: { label: string; value: SweatLevel }[] = [
@@ -93,6 +93,9 @@ export default function LifestyleScreen() {
       {/* Exercise Duration */}
       <View style={styles.section}>
         <Text style={styles.sectionLabel}>GÜNLÜK EGZERSİZ</Text>
+        <Text style={styles.sectionNote}>
+          Bu rutin bilginiz profilinizde tutulur. Hedefe yalnızca gerçekten kaydettiğiniz egzersiz eklenir.
+        </Text>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -152,7 +155,7 @@ export default function LifestyleScreen() {
       {/* Caffeine & Alcohol */}
       <View style={styles.section}>
         <Text style={styles.sectionLabel}>GÜNLÜK KAFEİN</Text>
-        <Text style={styles.sectionNote}>Bu veriler başlangıç tahmini içindir. Uygulama içinden günlük tüketiıminizi kaydettiğinizde hedefiniz otomatik olarak güncellenir.</Text>
+        <Text style={styles.sectionNote}>Rutin bilginiz profilinizde tutulur; orta miktardaki kafein hedefe otomatik ek su yazmaz.</Text>
         <View style={styles.counterRow}>
           <TouchableOpacity
             style={styles.counterButton}

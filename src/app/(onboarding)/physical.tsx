@@ -93,7 +93,7 @@ export default function PhysicalScreen() {
             <TextInput
               style={styles.input}
               value={age}
-              onChangeText={setAge}
+              onChangeText={(t) => setAge(t.replace(/[^0-9]/g, ''))}
               placeholder="25"
               placeholderTextColor={colors.textTertiary}
               keyboardType="number-pad"
@@ -110,7 +110,7 @@ export default function PhysicalScreen() {
             <TextInput
               style={styles.input}
               value={weight}
-              onChangeText={setWeight}
+              onChangeText={(t) => setWeight(t.replace(/,/g, '.').replace(/[^0-9.]/g, ''))}
               placeholder="70"
               placeholderTextColor={colors.textTertiary}
               keyboardType="decimal-pad"
@@ -127,7 +127,7 @@ export default function PhysicalScreen() {
             <TextInput
               style={styles.input}
               value={heightVal}
-              onChangeText={setHeightVal}
+              onChangeText={(t) => setHeightVal(t.replace(/[^0-9]/g, ''))}
               placeholder="175"
               placeholderTextColor={colors.textTertiary}
               keyboardType="number-pad"

@@ -8,7 +8,7 @@ import { useRouter } from 'expo-router';
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
-import { useAppStore } from '../../store/useAppStore';
+import { useAppStore, NotificationFrequency } from '../../store/useAppStore';
 
 const { height } = Dimensions.get('window');
 
@@ -24,6 +24,24 @@ export default function SleepScreen() {
   const [wakeMin, setWakeMin] = useState(wM);
   const [bedHour, setBedHour] = useState(bH);
   const [bedMin, setBedMin] = useState(bM);
+
+  const storeFrequency = useAppStore((s) => s.notificationFrequency);
+  const storeCustomInterval = useAppStore((s) => s.customNotificationInterval) || 1.5;
+  const setNotificationFrequency = useAppStore((s) => s.setNotificationFrequency);
+
+  const [frequency, setFrequency] = useState<NotificationFrequency>(storeFrequency || 'normal');
+
+  const initialH = String(Math.floor(storeCustomInterval)).padStart(2, '0');
+  const initialM = String(Math.round((storeCustomInterval - Math.floor(storeCustomInterval)) * 60)).padStart(2, '0');
+  const [customHour, setCustomHour] = useState(initialH);
+  const [customMin, setCustomMin] = useState(initialM);
+
+  const frequencyOptions: { label: string; value: NotificationFrequency; desc: string }[] = [
+    { label: 'Çok', value: 'high', desc: 'Yarım saatte bir' },
+    { label: 'Normal', value: 'normal', desc: 'Saatte bir' },
+    { label: 'Az', value: 'low', desc: 'İki saatte bir' },
+    { label: 'Özel', value: 'custom', desc: 'Kendi aralığını seç' },
+  ];
 
   const clampHour = (val: string): string => {
     const n = parseInt(val, 10);
@@ -41,6 +59,16 @@ export default function SleepScreen() {
 
   const handleContinue = () => {
     updateProfile({ wakeUpTime: wakeDisplay, bedTime: bedDisplay });
+
+    let customVal = 1.5;
+    if (frequency === 'custom') {
+      const h = parseInt(customHour, 10) || 0;
+      const m = parseInt(customMin, 10) || 0;
+      customVal = h + m / 60;
+      if (customVal < 0.25) customVal = 0.25; // Minimum 15 minutes
+    }
+
+    setNotificationFrequency(frequency, frequency === 'custom' ? customVal : undefined);
     router.push('/(onboarding)/location');
   };
 
@@ -131,6 +159,63 @@ export default function SleepScreen() {
           <Text style={styles.previewNote}>
             Su hatırlatıcıları yalnızca bu saat aralığında gönderilecektir.
           </Text>
+        </View>
+
+        {/* Notification Frequency */}
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>BİLDİRİM SIKLIĞI</Text>
+          <View style={styles.freqGrid}>
+            {frequencyOptions.map((opt) => (
+              <TouchableOpacity
+                key={opt.value}
+                style={[
+                  styles.freqCard,
+                  frequency === opt.value && styles.freqCardActive,
+                ]}
+                onPress={() => setFrequency(opt.value)}
+                activeOpacity={0.7}
+              >
+                <Text style={[
+                  styles.freqText,
+                  frequency === opt.value && styles.freqTextActive,
+                ]}>{opt.label}</Text>
+                <Text style={[
+                  styles.freqDesc,
+                  frequency === opt.value && styles.freqDescActive,
+                ]}>{opt.desc}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* Custom interval input */}
+          {frequency === 'custom' && (
+            <View style={styles.customFreqRow}>
+              <Text style={styles.customFreqLabel}>Hatırlatılma aralığı:</Text>
+              <View style={styles.timeCombo}>
+                <TextInput
+                  style={styles.timeInput}
+                  value={customHour}
+                  onChangeText={(t) => setCustomHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                  onBlur={() => setCustomHour(clampHour(customHour))}
+                  placeholder="01"
+                  placeholderTextColor={colors.textTertiary}
+                  keyboardType="number-pad"
+                  maxLength={2}
+                />
+                <Text style={styles.timeColon}>:</Text>
+                <TextInput
+                  style={styles.timeInput}
+                  value={customMin}
+                  onChangeText={(t) => setCustomMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                  onBlur={() => setCustomMin(clampMin(customMin))}
+                  placeholder="30"
+                  placeholderTextColor={colors.textTertiary}
+                  keyboardType="number-pad"
+                  maxLength={2}
+                />
+              </View>
+            </View>
+          )}
         </View>
 
         <TouchableOpacity
@@ -267,6 +352,92 @@ const styles = StyleSheet.create({
     fontSize: typography.sizes.caption,
     color: colors.textTertiary,
     textAlign: 'center',
+  },
+
+  // ── Frequency Styles ──
+  section: {
+    marginBottom: spacing.xl,
+  },
+  sectionLabel: {
+    fontFamily: typography.family.primary,
+    fontSize: 11,
+    color: colors.textTertiary,
+    letterSpacing: 2,
+    fontWeight: typography.weights.semiBold as any,
+    marginBottom: spacing.md,
+  },
+  freqGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    justifyContent: 'space-between',
+  },
+  freqCard: {
+    width: '48%',
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  freqCardActive: {
+    backgroundColor: colors.primaryMuted,
+    borderColor: colors.primary,
+  },
+  freqText: {
+    fontFamily: typography.family.primary,
+    fontSize: typography.sizes.body,
+    color: colors.textSecondary,
+    fontWeight: typography.weights.semiBold as any,
+    marginBottom: 4,
+  },
+  freqTextActive: {
+    color: colors.primary,
+  },
+  freqDesc: {
+    fontFamily: typography.family.primary,
+    fontSize: 11,
+    color: colors.textTertiary,
+  },
+  freqDescActive: {
+    color: colors.primary,
+    opacity: 0.8,
+  },
+  customFreqRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    padding: spacing.md,
+    borderRadius: 14,
+    marginTop: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  customFreqLabel: {
+    fontFamily: typography.family.primary,
+    fontSize: typography.sizes.caption,
+    color: colors.textSecondary,
+    flex: 1,
+  },
+  customFreqInput: {
+    fontFamily: typography.family.heading,
+    fontSize: typography.sizes.h3,
+    color: colors.textPrimary,
+    fontWeight: typography.weights.semiBold as any,
+    backgroundColor: colors.background,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+    minWidth: 60,
+    textAlign: 'center',
+    marginRight: spacing.sm,
+  },
+  customFreqUnit: {
+    fontFamily: typography.family.primary,
+    fontSize: typography.sizes.caption,
+    color: colors.textTertiary,
   },
 
   // ── Button ──

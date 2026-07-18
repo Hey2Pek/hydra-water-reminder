@@ -1,15 +1,13 @@
-import React, { useMemo, useRef, useEffect, useState } from 'react';
+import React, { useMemo, useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView,
-  Dimensions, Platform, Animated, PanResponder,
+  Animated, PanResponder,
 } from 'react-native';
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
-import { useAppStore } from '../../store/useAppStore';
-import { Drop, Medal, Trophy, ChartPieSlice, CaretLeft, CaretRight, Target, Plant, Fire, Lightning, Crown, Star } from 'phosphor-react-native';
-
-const { width } = Dimensions.get('window');
+import { useAppStore, getLogicalDate } from '../../store/useAppStore';
+import { Medal, Trophy, ChartPieSlice, Target, Plant, Fire, Lightning, Crown, Star } from 'phosphor-react-native';
 
 // ─── Motivational messages based on streak ───────────────────
 function getMotivation(streak: number): { icon: React.ReactNode; title: string; subtitle: string } {
@@ -72,7 +70,7 @@ export default function StreakScreen() {
   } = useAppStore();
 
   // Fire pulse animation
-  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const [pulseAnim] = useState(() => new Animated.Value(1));
   useEffect(() => {
     if (currentStreak > 0) {
       Animated.loop(
@@ -92,7 +90,7 @@ export default function StreakScreen() {
     } else {
       pulseAnim.setValue(1);
     }
-  }, [currentStreak]);
+  }, [currentStreak, pulseAnim]);
 
   const motivation = useMemo(() => getMotivation(currentStreak), [currentStreak]);
 
@@ -100,7 +98,7 @@ export default function StreakScreen() {
 
   const minWeekOffset = useMemo(() => {
     if (history.length === 0) return 0;
-    let minTimestamp = Date.now();
+    let minTimestamp = Number.POSITIVE_INFINITY;
     for (const record of history) {
       const recordDate = new Date(record.date);
       if (recordDate.getTime() < minTimestamp) {
@@ -108,10 +106,7 @@ export default function StreakScreen() {
       }
     }
     
-    const baseDate = new Date();
-    if (baseDate.getHours() < 4) {
-      baseDate.setDate(baseDate.getDate() - 1);
-    }
+    const baseDate = new Date(getLogicalDate() + 'T12:00:00');
     const dayOfWeek = baseDate.getDay();
     const distFromMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
     const currentMonday = new Date(baseDate);
@@ -132,20 +127,17 @@ export default function StreakScreen() {
 
   // Current Week Data (Mon - Sun)
   const last7Days = useMemo(() => {
-    const days: Array<{
+    const days: {
       dayName: string;
       date: string;
       met: boolean | null | undefined; // null = today, undefined = future
-    }> = [];
+    }[] = [];
 
-    const today = new Date();
-    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    // Logical date: saat 04:00'a kadar önceki gün sayılır
+    const todayStr = getLogicalDate();
     
     // Find Monday of this week
-    const baseDate = new Date(today);
-    if (baseDate.getHours() < 4) {
-      baseDate.setDate(baseDate.getDate() - 1);
-    }
+    const baseDate = new Date(todayStr + 'T12:00:00'); // UTC sorunlarını önlemek için 12:00
     let dayOfWeek = baseDate.getDay();
     let distFromMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
     const currentMonday = new Date(baseDate);

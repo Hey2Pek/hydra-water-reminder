@@ -2,15 +2,23 @@ import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView,
   TouchableOpacity, Switch, Alert, Modal,
-  TextInput, KeyboardAvoidingView, Platform,
-  Keyboard, TouchableWithoutFeedback,
+  TextInput, TouchableWithoutFeedback,
+  Animated, PanResponder, Dimensions, ActivityIndicator,
 } from 'react-native';
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
-import { useAppStore, Gender, ActivityLevel, SweatLevel } from '../../store/useAppStore';
+import { useAppStore, Gender, ActivityLevel, SweatLevel, NotificationFrequency } from '../../store/useAppStore';
 import { useRouter } from 'expo-router';
 import { HydrationEngine } from '../../core/ai/hydrationEngine';
+import {
+  requestAndSyncAutomaticLocation,
+  syncManualCity,
+} from '../../core/location/locationService';
+import {
+  disableBackgroundLocationTracking,
+  enableBackgroundLocationTracking,
+} from '../../core/location/locationTasks';
 
 interface SettingRowProps {
   label: string;
@@ -38,10 +46,10 @@ const genderOptions: { label: string; value: Gender }[] = [
 
 const activityOptions: { label: string; desc: string; value: ActivityLevel }[] = [
   { label: 'Hareketsiz', desc: 'Masa başı iş, minimum hareket', value: 'sedentary' },
-  { label: 'Az Aktif', desc: 'Hafif yürüyüşler, günlük hareketlilik', value: 'light' },
-  { label: 'Orta Aktif', desc: 'Haftada 3-4 gün düzenli egzersiz', value: 'moderate' },
-  { label: 'Çok Aktif', desc: 'Haftada 5-6 gün yoğun antrenman', value: 'active' },
-  { label: 'Süper Aktif', desc: 'Profesyonel sporcu seviyesinde antrenman', value: 'very_active' },
+  { label: 'Az Aktif', desc: 'Kısa yürüyüşler, çoğunlukla oturarak geçen gün', value: 'light' },
+  { label: 'Orta Aktif', desc: 'Sık ayakta kalma ve hareketli günlük rutin', value: 'moderate' },
+  { label: 'Çok Aktif', desc: 'Uzun yürüyüşler veya fiziksel iş', value: 'active' },
+  { label: 'Süper Aktif', desc: 'Günün büyük bölümünde yoğun fiziksel hareket', value: 'very_active' },
 ];
 
 const sweatOptions: { label: string; value: SweatLevel }[] = [
@@ -63,11 +71,51 @@ export default function SettingsScreen() {
   const {
     userProfile, dailyGoal, baseGoal, focusModeEnabled, toggleFocusMode,
     notificationsEnabled, toggleNotifications,
-    setOnboarded, resetAll, updateProfile, setBaseGoal, setDailyGoal,
-    todayBeverageLogs, todayExerciseLogs, recalculateDailyGoal,
+    notificationFrequency, customNotificationInterval, setNotificationFrequency,
+    resetAll, updateProfile, setBaseGoal,
+    todayBeverageLogs, todayExerciseLogs,
+    locationMode, backgroundLocationEnabled,
+    weatherTemp, weatherHumidity, weatherApparentTemp,
+    setLocationMode, disableLocationAdaptation,
   } = useAppStore();
 
-  const [activeModal, setActiveModal] = useState<null | 'editProfile'>(null);
+  const [activeModal, setActiveModal] = useState<null | 'editProfile' | 'editLifestyle' | 'editFrequency'>(null);
+  const [locationBusy, setLocationBusy] = useState(false);
+  const [locationMessage, setLocationMessage] = useState('');
+
+  // ─── Swipe-down-to-close ────────────────────────
+  const [panY] = useState(() => new Animated.Value(0));
+  const [panResponder] = useState(() =>
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gs) => gs.dy > 5,
+      onPanResponderMove: (_, gs) => {
+        if (gs.dy > 0) {
+          panY.setValue(gs.dy);
+        }
+      },
+      onPanResponderRelease: (_, gs) => {
+        if (gs.dy > 100 || gs.vy > 0.5) {
+          // Yeterince aşağı sürüklendi → kapat
+          Animated.timing(panY, {
+            toValue: Dimensions.get('window').height,
+            duration: 250,
+            useNativeDriver: true,
+          }).start(() => {
+            setActiveModal(null);
+            panY.setValue(0);
+          });
+        } else {
+          // Geri döndür
+          Animated.spring(panY, {
+            toValue: 0,
+            useNativeDriver: true,
+            bounciness: 8,
+          }).start();
+        }
+      },
+    })
+  );
 
   // ─── Time validation helpers ───────────────────────
   const clampHour = (val: string): string => {
@@ -100,39 +148,80 @@ export default function SettingsScreen() {
   const [bedHour, setBedHour] = useState('23');
   const [bedMin, setBedMin] = useState('00');
 
+  const [editFreq, setEditFreq] = useState<NotificationFrequency>('normal');
+  const [editCustomHour, setEditCustomHour] = useState('01');
+  const [editCustomMin, setEditCustomMin] = useState('30');
+
+  const closeModal = () => {
+    panY.setValue(0);
+    setActiveModal(null);
+  };
+
   const openEditProfile = () => {
-    // Populate physical
+    // Populate physical only
     setEditAge(userProfile.age?.toString() ?? '');
     setEditWeight(userProfile.weight?.toString() ?? '');
     setEditHeight(userProfile.height?.toString() ?? '');
     setEditGender(userProfile.gender);
-    
+    panY.setValue(0);
+    setActiveModal('editProfile');
+  };
+
+  const openEditLifestyle = () => {
     // Populate lifestyle
     setEditActivity(userProfile.activityLevel);
     setEditExercise(userProfile.exerciseDuration);
     setEditSweat(userProfile.sweatLevel);
     setEditCaffeine(userProfile.caffeineIntake);
-    
+
     // Populate city
     setEditCity(userProfile.city);
     setEditCustomCity(userProfile.city && !popularCities.includes(userProfile.city) ? userProfile.city : '');
-    
+
     // Populate sleep
     const [wH, wM] = (userProfile.wakeUpTime || '07:00').split(':');
     const [bH, bM] = (userProfile.bedTime || '23:00').split(':');
     setWakeHour(wH); setWakeMin(wM);
     setBedHour(bH); setBedMin(bM);
-
-    setActiveModal('editProfile');
+    panY.setValue(0);
+    setActiveModal('editLifestyle');
   };
 
-  const saveProfile = () => {
-    const selectedCity = editCity || editCustomCity;
+  const openEditFrequency = () => {
+    setEditFreq(notificationFrequency);
+
+    const h = Math.floor(customNotificationInterval);
+    const m = Math.round((customNotificationInterval - h) * 60);
+    setEditCustomHour(String(h).padStart(2, '0'));
+    setEditCustomMin(String(m).padStart(2, '0'));
+
+    panY.setValue(0);
+    setActiveModal('editFrequency');
+  };
+
+  const savePhysicalProfile = () => {
     const updates = {
       age: parseInt(editAge, 10) || null,
       weight: parseFloat(editWeight) || null,
       height: parseFloat(editHeight) || null,
       gender: editGender,
+    };
+
+    updateProfile(updates);
+
+    // Recalculate goal
+    const updatedProfile = { ...userProfile, ...updates };
+    const base = HydrationEngine.calculateBaseGoal(updatedProfile);
+    const dynamic = HydrationEngine.calculateDynamicGoal(base, updatedProfile);
+    setBaseGoal(dynamic);
+
+    closeModal();
+  };
+
+  const saveLifestyleProfile = async () => {
+    const selectedCity = editCity || editCustomCity;
+    const cityChanged = Boolean(selectedCity && selectedCity !== userProfile.city);
+    const updates = {
       activityLevel: editActivity,
       exerciseDuration: editExercise,
       sweatLevel: editSweat,
@@ -149,9 +238,89 @@ export default function SettingsScreen() {
     const base = HydrationEngine.calculateBaseGoal(updatedProfile);
     const dynamic = HydrationEngine.calculateDynamicGoal(base, updatedProfile);
     setBaseGoal(dynamic);
+
+    if (cityChanged) {
+      setLocationBusy(true);
+      try {
+        try {
+          await disableBackgroundLocationTracking();
+        } catch {
+          // Continue with manual mode; persisted background consent is already revoked.
+        }
+        await syncManualCity(selectedCity);
+        setLocationMessage('Şehir ve saatlik hava planı güncellendi.');
+      } catch {
+        setLocationMode('manual');
+        setLocationMessage('Şehir kaydedildi; hava verisi bağlantı geldiğinde yenilenecek.');
+      } finally {
+        setLocationBusy(false);
+      }
+    }
     
-    setTimeout(() => recalculateDailyGoal(), 0);
-    setActiveModal(null);
+    closeModal();
+  };
+
+  const handleLocationRefresh = async () => {
+    setLocationBusy(true);
+    setLocationMessage('');
+    try {
+      const result = await requestAndSyncAutomaticLocation();
+      if (result.status === 'synced') {
+        setLocationMessage('Konum ve saatlik hava planı güncellendi.');
+      } else {
+        setLocationMessage('Konum izni veya konum servisleri kullanılamıyor.');
+      }
+    } catch {
+      setLocationMessage('Konum ya da hava verisi güncellenemedi.');
+    } finally {
+      setLocationBusy(false);
+    }
+  };
+
+  const handleBackgroundLocationChange = async (enabled: boolean) => {
+    setLocationBusy(true);
+    try {
+      if (!enabled) {
+        await disableBackgroundLocationTracking();
+        setLocationMessage('Seyahatler yalnızca uygulama açıldığında kontrol edilecek.');
+      } else {
+        const result = await enableBackgroundLocationTracking();
+        setLocationMessage(
+          result === 'enabled'
+            ? 'Şehir değişiklikleri arka planda algılanacak.'
+            : 'Arka plan izni kullanılamadı; uygulama açıldığında kontrol edilecek.'
+        );
+      }
+    } catch {
+      setLocationMessage('Arka plan konum ayarı değiştirilemedi.');
+    } finally {
+      setLocationBusy(false);
+    }
+  };
+
+  const handleDisableLocation = async () => {
+    setLocationBusy(true);
+    try {
+      await disableBackgroundLocationTracking();
+      setLocationMessage('Konum ve hava uyarlaması kapatıldı; saklanan yaklaşık konum silindi.');
+    } catch {
+      setLocationMessage('Konum uyarlaması kapatıldı; işletim sistemi görevini ayrıca cihaz ayarlarından denetleyebilirsiniz.');
+    } finally {
+      disableLocationAdaptation();
+      setLocationBusy(false);
+    }
+  };
+
+  const saveFrequency = () => {
+    let customVal = 1.5;
+    if (editFreq === 'custom') {
+      const h = parseInt(editCustomHour, 10) || 0;
+      const m = parseInt(editCustomMin, 10) || 0;
+      customVal = h + m / 60;
+      if (customVal < 0.25) customVal = 0.25; // min 15 minutes
+    }
+    setNotificationFrequency(editFreq, editFreq === 'custom' ? customVal : undefined);
+    closeModal();
   };
 
   const handleResetOnboarding = () => {
@@ -163,7 +332,13 @@ export default function SettingsScreen() {
         {
           text: 'Her Şeyi Sıfırla',
           style: 'destructive',
-          onPress: () => resetAll(),
+          onPress: async () => {
+            try {
+              await disableBackgroundLocationTracking();
+            } finally {
+              resetAll();
+            }
+          },
         },
       ]
     );
@@ -209,7 +384,7 @@ export default function SettingsScreen() {
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionLabel}>YAŞAM TARZI</Text>
-          <TouchableOpacity onPress={openEditProfile} activeOpacity={0.6} style={styles.editLink}>
+          <TouchableOpacity onPress={openEditLifestyle} activeOpacity={0.6} style={styles.editLink}>
             <Text style={styles.editLinkText}>Düzenle</Text>
           </TouchableOpacity>
         </View>
@@ -219,8 +394,64 @@ export default function SettingsScreen() {
           <SettingRow label="Terleme" value={sweatLabels[userProfile.sweatLevel] ?? '—'} />
           <SettingRow label="Kafein" value={`${userProfile.caffeineIntake} fincan/gün`} />
           <SettingRow label="Uyku" value={`${userProfile.wakeUpTime} — ${userProfile.bedTime}`} />
-          <SettingRow label="Şehir" value={userProfile.city || '—'} />
         </View>
+      </View>
+
+      {/* Location & weather */}
+      <View style={styles.section}>
+        <Text style={styles.sectionLabel}>KONUM & HAVA</Text>
+        <View style={styles.card}>
+          <SettingRow
+            label="Konum Kaynağı"
+            value={locationMode === 'automatic' ? 'Otomatik' : locationMode === 'manual' ? 'Elle seçildi' : 'Kapalı'}
+          />
+          <SettingRow label="Algılanan Şehir" value={userProfile.city || '—'} />
+          {weatherTemp !== null && (
+            <SettingRow
+              label="Güncel Hava"
+              value={`${weatherTemp}° · hissedilen ${weatherApparentTemp ?? weatherTemp}° · %${weatherHumidity ?? 0}`}
+            />
+          )}
+          {locationMode === 'automatic' && (
+            <View style={styles.settingRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.settingLabel}>Seyahatleri Otomatik Algıla</Text>
+                <Text style={styles.settingHint}>Yalnızca kalan saatlerin hedefini günceller</Text>
+              </View>
+              {locationBusy ? (
+                <ActivityIndicator color={colors.primary} />
+              ) : (
+                <Switch
+                  value={backgroundLocationEnabled}
+                  onValueChange={handleBackgroundLocationChange}
+                  trackColor={{ false: colors.surfaceHighlight, true: colors.primaryMuted }}
+                  thumbColor={backgroundLocationEnabled ? colors.primary : colors.textTertiary}
+                />
+              )}
+            </View>
+          )}
+          <TouchableOpacity
+            style={[styles.settingRow, locationMode === 'off' && { borderBottomWidth: 0 }]}
+            onPress={handleLocationRefresh}
+            disabled={locationBusy}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.settingLabel}>Konumumu Kullan / Yenile</Text>
+            {locationBusy ? <ActivityIndicator color={colors.primary} /> : <Text style={styles.editArrow}>›</Text>}
+          </TouchableOpacity>
+          {locationMode !== 'off' && (
+            <TouchableOpacity
+              style={[styles.settingRow, { borderBottomWidth: 0 }]}
+              onPress={handleDisableLocation}
+              disabled={locationBusy}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.settingLabel, { color: colors.warning }]}>Konum Uyarlamasını Kapat</Text>
+              <Text style={styles.editArrow}>›</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+        {locationMessage ? <Text selectable style={styles.locationMessage}>{locationMessage}</Text> : null}
       </View>
 
       {/* Hydration Section */}
@@ -262,6 +493,18 @@ export default function SettingsScreen() {
               thumbColor={notificationsEnabled ? colors.primary : colors.textTertiary}
             />
           </View>
+          <TouchableOpacity style={styles.settingRow} onPress={openEditFrequency} activeOpacity={0.7} disabled={!notificationsEnabled}>
+            <View style={{ flex: 1, opacity: notificationsEnabled ? 1 : 0.5 }}>
+              <Text style={styles.settingLabel}>Bildirim Sıklığı</Text>
+              <Text style={styles.settingHint}>
+                {notificationFrequency === 'low' ? 'Az (2 saatte bir)' :
+                 notificationFrequency === 'normal' ? 'Normal (Saatte bir)' :
+                 notificationFrequency === 'high' ? 'Çok (Yarım saatte bir)' :
+                 `Özel (${customNotificationInterval} saatte bir)`}
+              </Text>
+            </View>
+            <Text style={[styles.editArrow, { opacity: notificationsEnabled ? 1 : 0.5 }]}>›</Text>
+          </TouchableOpacity>
           <View style={[styles.settingRow, { borderBottomWidth: 0 }]}>
             <View style={{ flex: 1 }}>
               <Text style={styles.settingLabel}>Odaklanma Modu</Text>
@@ -286,216 +529,338 @@ export default function SettingsScreen() {
 
       <Text style={styles.version}>Hydra v1.0.7</Text>
 
-      {/* ═══════════════════════════════════════════════════════════
-          EDIT PROFILE MODAL (COMPREHENSIVE)
-          ═══════════════════════════════════════════════════════════ */}
       <Modal
         visible={activeModal === 'editProfile'}
         transparent
         animationType="slide"
-        onRequestClose={() => setActiveModal(null)}
+        onRequestClose={closeModal}
       >
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <TouchableWithoutFeedback onPress={() => Keyboard.dismiss()}>
-            <View style={styles.modalOverlay}>
-              <View style={styles.modalSheetFullscreen}>
-                <View style={styles.modalHandle} />
-                <Text style={styles.modalTitle}>Profili Düzenle</Text>
-                
-                <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1, marginTop: spacing.md }}>
-                  
-                  {/* -- PHYSICAL -- */}
-                  <Text style={styles.groupLabel}>FİZİKSEL BİLGİLER</Text>
-                  <Text style={styles.fieldLabel}>CİNSİYET</Text>
-                  <View style={styles.genderRow}>
-                    {genderOptions.map((opt) => (
-                      <TouchableOpacity
-                        key={opt.value}
-                        style={[styles.genderCard, editGender === opt.value && styles.genderCardActive]}
-                        onPress={() => setEditGender(opt.value)}
-                        activeOpacity={0.7}
-                      >
-                        <Text style={[styles.genderText, editGender === opt.value && styles.genderTextActive]}>
-                          {opt.label}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                  <View style={styles.fieldRow}>
-                    <View style={styles.fieldCol}>
-                      <Text style={styles.fieldLabel}>YAŞ</Text>
-                      <TextInput style={styles.fieldInput} value={editAge} onChangeText={setEditAge} keyboardType="number-pad" placeholder="—" placeholderTextColor={colors.textTertiary} />
-                    </View>
-                    <View style={styles.fieldCol}>
-                      <Text style={styles.fieldLabel}>KİLO (kg)</Text>
-                      <TextInput style={styles.fieldInput} value={editWeight} onChangeText={setEditWeight} keyboardType="decimal-pad" placeholder="—" placeholderTextColor={colors.textTertiary} />
-                    </View>
-                    <View style={styles.fieldCol}>
-                      <Text style={styles.fieldLabel}>BOY (cm)</Text>
-                      <TextInput style={styles.fieldInput} value={editHeight} onChangeText={setEditHeight} keyboardType="number-pad" placeholder="—" placeholderTextColor={colors.textTertiary} />
-                    </View>
-                  </View>
+        <View style={styles.modalOverlay}>
+          <TouchableWithoutFeedback onPress={closeModal}>
+            <View style={{ flex: 1 }} />
+          </TouchableWithoutFeedback>
+          <Animated.View style={[styles.modalSheet, { transform: [{ translateY: panY }] }]}>
+            <View {...panResponder.panHandlers} style={styles.modalHandleArea}>
+              <View style={styles.modalHandle} />
+            </View>
+            <Text style={styles.modalTitle}>Fiziksel Bilgiler</Text>
 
-                  <View style={styles.divider} />
+            <ScrollView showsVerticalScrollIndicator={false} style={{ marginTop: spacing.md }} contentContainerStyle={{ paddingBottom: 20 }}>
 
-                  {/* -- LIFESTYLE -- */}
-                  <Text style={styles.groupLabel}>YAŞAM TARZI</Text>
-                  <Text style={styles.fieldLabel}>AKTİVİTE SEVİYESİ</Text>
-                  {activityOptions.map((opt) => (
-                    <TouchableOpacity
-                      key={opt.value}
-                      style={[styles.optionCard, editActivity === opt.value && styles.optionCardActive]}
-                      onPress={() => setEditActivity(opt.value)}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={[styles.optionLabel, editActivity === opt.value && styles.optionLabelActive]}>{opt.label}</Text>
-                      <Text style={styles.optionDesc}>{opt.desc}</Text>
-                    </TouchableOpacity>
-                  ))}
-                  
-                  <Text style={styles.fieldLabel}>GÜNLÜK EGZERSİZ SÜRESİ</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.horizontalScroll}>
-                    {exerciseOptions.map((mins) => (
-                      <TouchableOpacity
-                        key={mins}
-                        style={[styles.chipButton, editExercise === mins && styles.chipButtonActive]}
-                        onPress={() => setEditExercise(mins)}
-                        activeOpacity={0.7}
-                      >
-                        <Text style={[styles.chipText, editExercise === mins && styles.chipTextActive]}>{mins === 0 ? 'Yok' : `${mins} dk`}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-
-                  <Text style={styles.fieldLabel}>TERLEME SEVİYESİ</Text>
-                  <View style={styles.genderRow}>
-                    {sweatOptions.map((opt) => (
-                      <TouchableOpacity
-                        key={opt.value}
-                        style={[styles.genderCard, editSweat === opt.value && styles.genderCardActive]}
-                        onPress={() => setEditSweat(opt.value)}
-                        activeOpacity={0.7}
-                      >
-                        <Text style={[styles.genderText, editSweat === opt.value && styles.genderTextActive]}>{opt.label}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-
-                  <Text style={styles.fieldLabel}>GÜNLÜK KAFEİN (fincan)</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.horizontalScroll}>
-                    {caffeineOptions.map((c) => (
-                      <TouchableOpacity
-                        key={c}
-                        style={[styles.chipButton, editCaffeine === c && styles.chipButtonActive]}
-                        onPress={() => setEditCaffeine(c)}
-                        activeOpacity={0.7}
-                      >
-                        <Text style={[styles.chipText, editCaffeine === c && styles.chipTextActive]}>{c}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-
-                  <View style={styles.divider} />
-
-                  {/* -- SLEEP -- */}
-                  <Text style={styles.groupLabel}>UYKU SAATLERİ</Text>
-                  <View style={styles.timeInputRow}>
-                    <View style={styles.timeInputCol}>
-                      <Text style={styles.fieldLabel}>☀️ UYANMA SAATİ</Text>
-                      <View style={styles.timeCombo}>
-                        <TextInput
-                          style={styles.timeInput}
-                          value={wakeHour}
-                          onChangeText={(t) => setWakeHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                          onBlur={() => setWakeHour(clampHour(wakeHour))}
-                          placeholder="07"
-                          placeholderTextColor={colors.textTertiary}
-                          keyboardType="number-pad"
-                          maxLength={2}
-                        />
-                        <Text style={styles.timeColon}>:</Text>
-                        <TextInput
-                          style={styles.timeInput}
-                          value={wakeMin}
-                          onChangeText={(t) => setWakeMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                          onBlur={() => setWakeMin(clampMin(wakeMin))}
-                          placeholder="00"
-                          placeholderTextColor={colors.textTertiary}
-                          keyboardType="number-pad"
-                          maxLength={2}
-                        />
-                      </View>
-                    </View>
-                    <Text style={styles.timeSeparator}>→</Text>
-                    <View style={styles.timeInputCol}>
-                      <Text style={styles.fieldLabel}>🌙 YATMA SAATİ</Text>
-                      <View style={styles.timeCombo}>
-                        <TextInput
-                          style={styles.timeInput}
-                          value={bedHour}
-                          onChangeText={(t) => setBedHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                          onBlur={() => setBedHour(clampHour(bedHour))}
-                          placeholder="23"
-                          placeholderTextColor={colors.textTertiary}
-                          keyboardType="number-pad"
-                          maxLength={2}
-                        />
-                        <Text style={styles.timeColon}>:</Text>
-                        <TextInput
-                          style={styles.timeInput}
-                          value={bedMin}
-                          onChangeText={(t) => setBedMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                          onBlur={() => setBedMin(clampMin(bedMin))}
-                          placeholder="00"
-                          placeholderTextColor={colors.textTertiary}
-                          keyboardType="number-pad"
-                          maxLength={2}
-                        />
-                      </View>
-                    </View>
-                  </View>
-
-                  <View style={styles.divider} />
-
-                  {/* -- CITY -- */}
-                  <Text style={styles.groupLabel}>LOKASYON</Text>
-                  <Text style={styles.fieldLabel}>ŞEHİR (İklim verisi için)</Text>
-                  <TextInput
-                    style={styles.cityInput}
-                    value={editCustomCity}
-                    onChangeText={(text) => { setEditCustomCity(text); setEditCity(''); }}
-                    placeholder="Şehir adı..."
-                    placeholderTextColor={colors.textTertiary}
-                  />
-                  <View style={styles.cityGrid}>
-                    {popularCities.map((c) => (
-                      <TouchableOpacity
-                        key={c}
-                        style={[styles.cityChip, (editCity === c || (editCustomCity === '' && editCity === c)) && styles.cityChipActive]}
-                        onPress={() => { setEditCity(c); setEditCustomCity(''); }}
-                      >
-                        <Text style={[styles.cityChipText, (editCity === c) && styles.cityChipTextActive]}>{c}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                  
-                  <View style={{ height: 40 }} />
-                </ScrollView>
-
-                {/* Actions */}
-                <View style={styles.modalButtons}>
-                  <TouchableOpacity style={styles.cancelButton} onPress={() => setActiveModal(null)}>
-                    <Text style={styles.cancelButtonText}>Vazgeç</Text>
+              <Text style={styles.fieldLabel}>CİNSİYET</Text>
+              <View style={styles.genderRow}>
+                {genderOptions.map((opt) => (
+                  <TouchableOpacity
+                    key={opt.value}
+                    style={[styles.genderCard, editGender === opt.value && styles.genderCardActive]}
+                    onPress={() => setEditGender(opt.value)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.genderText, editGender === opt.value && styles.genderTextActive]}>
+                      {opt.label}
+                    </Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.saveButton} onPress={saveProfile}>
-                    <Text style={styles.saveButtonText}>Değişiklikleri Kaydet</Text>
-                  </TouchableOpacity>
+                ))}
+              </View>
+              <View style={styles.fieldRow}>
+                <View style={styles.fieldCol}>
+                  <Text style={styles.fieldLabel}>YAŞ</Text>
+                  <TextInput style={styles.fieldInput} value={editAge} onChangeText={(t) => setEditAge(t.replace(/[^0-9]/g, ''))} keyboardType="number-pad" placeholder="—" placeholderTextColor={colors.textTertiary} />
+                </View>
+                <View style={styles.fieldCol}>
+                  <Text style={styles.fieldLabel}>KİLO (kg)</Text>
+                  <TextInput style={styles.fieldInput} value={editWeight} onChangeText={(t) => setEditWeight(t.replace(/,/g, '.').replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" placeholder="—" placeholderTextColor={colors.textTertiary} />
+                </View>
+                <View style={styles.fieldCol}>
+                  <Text style={styles.fieldLabel}>BOY (cm)</Text>
+                  <TextInput style={styles.fieldInput} value={editHeight} onChangeText={(t) => setEditHeight(t.replace(/[^0-9]/g, ''))} keyboardType="number-pad" placeholder="—" placeholderTextColor={colors.textTertiary} />
                 </View>
               </View>
+            </ScrollView>
+
+            {/* Actions */}
+            <View style={styles.modalButtons}>
+              <TouchableOpacity style={styles.cancelButton} onPress={closeModal}>
+                <Text style={styles.cancelButtonText}>Vazgeç</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.saveButton} onPress={savePhysicalProfile}>
+                <Text style={styles.saveButtonText}>Değişiklikleri Kaydet</Text>
+              </TouchableOpacity>
             </View>
-          </TouchableWithoutFeedback>
-        </KeyboardAvoidingView>
+          </Animated.View>
+        </View>
       </Modal>
+
+      {/* ═══════════════════════════════════════════════════════════
+          EDIT LIFESTYLE MODAL
+          ═══════════════════════════════════════════════════════════ */}
+      <Modal
+        visible={activeModal === 'editLifestyle'}
+        transparent
+        animationType="slide"
+        onRequestClose={closeModal}
+      >
+        <View style={styles.modalOverlay}>
+          <TouchableWithoutFeedback onPress={closeModal}>
+            <View style={{ flex: 0.1 }} />
+          </TouchableWithoutFeedback>
+          <Animated.View style={[styles.modalSheetFullscreen, { transform: [{ translateY: panY }] }]}>
+            <View {...panResponder.panHandlers} style={styles.modalHandleArea}>
+              <View style={styles.modalHandle} />
+            </View>
+            <Text style={styles.modalTitle}>Yaşam Tarzı</Text>
+
+            <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1, marginTop: spacing.md }} contentContainerStyle={{ paddingBottom: 20 }} nestedScrollEnabled>
+
+              {/* -- LIFESTYLE -- */}
+              <Text style={styles.fieldLabel}>AKTİVİTE SEVİYESİ</Text>
+              {activityOptions.map((opt) => (
+                <TouchableOpacity
+                  key={opt.value}
+                  style={[styles.optionCard, editActivity === opt.value && styles.optionCardActive]}
+                  onPress={() => setEditActivity(opt.value)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[styles.optionLabel, editActivity === opt.value && styles.optionLabelActive]}>{opt.label}</Text>
+                  <Text style={styles.optionDesc}>{opt.desc}</Text>
+                </TouchableOpacity>
+              ))}
+
+              <Text style={styles.fieldLabel}>GÜNLÜK EGZERSİZ SÜRESİ</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.horizontalScroll} nestedScrollEnabled>
+                {exerciseOptions.map((mins) => (
+                  <TouchableOpacity
+                    key={mins}
+                    style={[styles.chipButton, editExercise === mins && styles.chipButtonActive]}
+                    onPress={() => setEditExercise(mins)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.chipText, editExercise === mins && styles.chipTextActive]}>{mins === 0 ? 'Yok' : `${mins} dk`}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              <Text style={styles.fieldLabel}>TERLEME SEVİYESİ</Text>
+              <View style={styles.genderRow}>
+                {sweatOptions.map((opt) => (
+                  <TouchableOpacity
+                    key={opt.value}
+                    style={[styles.genderCard, editSweat === opt.value && styles.genderCardActive]}
+                    onPress={() => setEditSweat(opt.value)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.genderText, editSweat === opt.value && styles.genderTextActive]}>{opt.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <Text style={styles.fieldLabel}>GÜNLÜK KAFEİN (fincan)</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.horizontalScroll} nestedScrollEnabled>
+                {caffeineOptions.map((c) => (
+                  <TouchableOpacity
+                    key={c}
+                    style={[styles.chipButton, editCaffeine === c && styles.chipButtonActive]}
+                    onPress={() => setEditCaffeine(c)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.chipText, editCaffeine === c && styles.chipTextActive]}>{c}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              <View style={styles.divider} />
+
+              {/* -- SLEEP -- */}
+              <Text style={styles.groupLabel}>UYKU SAATLERİ</Text>
+              <View style={styles.timeInputRow}>
+                <View style={styles.timeInputCol}>
+                  <Text style={styles.fieldLabel}>☀️ UYANMA SAATİ</Text>
+                  <View style={styles.timeCombo}>
+                    <TextInput
+                      style={styles.timeInput}
+                      value={wakeHour}
+                      onChangeText={(t) => setWakeHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                      onBlur={() => setWakeHour(clampHour(wakeHour))}
+                      placeholder="07"
+                      placeholderTextColor={colors.textTertiary}
+                      keyboardType="number-pad"
+                      maxLength={2}
+                    />
+                    <Text style={styles.timeColon}>:</Text>
+                    <TextInput
+                      style={styles.timeInput}
+                      value={wakeMin}
+                      onChangeText={(t) => setWakeMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                      onBlur={() => setWakeMin(clampMin(wakeMin))}
+                      placeholder="00"
+                      placeholderTextColor={colors.textTertiary}
+                      keyboardType="number-pad"
+                      maxLength={2}
+                    />
+                  </View>
+                </View>
+                <Text style={styles.timeSeparator}>→</Text>
+                <View style={styles.timeInputCol}>
+                  <Text style={styles.fieldLabel}>🌙 YATMA SAATİ</Text>
+                  <View style={styles.timeCombo}>
+                    <TextInput
+                      style={styles.timeInput}
+                      value={bedHour}
+                      onChangeText={(t) => setBedHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                      onBlur={() => setBedHour(clampHour(bedHour))}
+                      placeholder="23"
+                      placeholderTextColor={colors.textTertiary}
+                      keyboardType="number-pad"
+                      maxLength={2}
+                    />
+                    <Text style={styles.timeColon}>:</Text>
+                    <TextInput
+                      style={styles.timeInput}
+                      value={bedMin}
+                      onChangeText={(t) => setBedMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                      onBlur={() => setBedMin(clampMin(bedMin))}
+                      placeholder="00"
+                      placeholderTextColor={colors.textTertiary}
+                      keyboardType="number-pad"
+                      maxLength={2}
+                    />
+                  </View>
+                </View>
+              </View>
+
+              <View style={styles.divider} />
+
+              {/* -- CITY -- */}
+              <Text style={styles.groupLabel}>LOKASYON</Text>
+              <Text style={styles.fieldLabel}>ŞEHİR (İklim verisi için)</Text>
+              <TextInput
+                style={styles.cityInput}
+                value={editCustomCity}
+                onChangeText={(text) => { setEditCustomCity(text); setEditCity(''); }}
+                placeholder="Şehir adı..."
+                placeholderTextColor={colors.textTertiary}
+              />
+              <View style={styles.cityGrid}>
+                {popularCities.map((c) => (
+                  <TouchableOpacity
+                    key={c}
+                    style={[styles.cityChip, (editCity === c || (editCustomCity === '' && editCity === c)) && styles.cityChipActive]}
+                    onPress={() => { setEditCity(c); setEditCustomCity(''); }}
+                  >
+                    <Text style={[styles.cityChipText, (editCity === c) && styles.cityChipTextActive]}>{c}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <View style={{ height: 40 }} />
+            </ScrollView>
+
+            {/* Actions */}
+            <View style={styles.modalButtons}>
+              <TouchableOpacity style={styles.cancelButton} onPress={closeModal}>
+                <Text style={styles.cancelButtonText}>Vazgeç</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.saveButton} onPress={saveLifestyleProfile}>
+                <Text style={styles.saveButtonText}>Değişiklikleri Kaydet</Text>
+              </TouchableOpacity>
+            </View>
+          </Animated.View>
+        </View>
+      </Modal>
+
+      {/* Edit Frequency Modal */}
+      <Modal
+        visible={activeModal === 'editFrequency'}
+        transparent
+        animationType="slide"
+        onRequestClose={closeModal}
+      >
+        <View style={styles.modalOverlay}>
+          <TouchableWithoutFeedback onPress={closeModal}>
+            <View style={{ flex: 1 }} />
+          </TouchableWithoutFeedback>
+          <Animated.View style={[styles.modalSheet, { transform: [{ translateY: panY }] }]}>
+            <View {...panResponder.panHandlers} style={styles.modalHandleArea}>
+              <View style={styles.modalHandle} />
+            </View>
+            <Text style={styles.modalTitle}>Bildirim Sıklığı</Text>
+
+            <View style={{ marginTop: spacing.md }}>
+              <TouchableOpacity
+                style={[styles.optionCard, editFreq === 'low' && styles.optionCardActive, { flexDirection: 'row', alignItems: 'center' }]}
+                onPress={() => setEditFreq('low')}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.optionLabel, editFreq === 'low' && styles.optionLabelActive, { flex: 1, marginBottom: 0, fontSize: typography.sizes.body }]}>Az</Text>
+                <Text style={[styles.optionLabel, editFreq === 'low' && styles.optionLabelActive, { fontSize: 12, opacity: 0.7, marginBottom: 0 }]}>2 saatte bir</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.optionCard, editFreq === 'normal' && styles.optionCardActive, { flexDirection: 'row', alignItems: 'center' }]}
+                onPress={() => setEditFreq('normal')}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.optionLabel, editFreq === 'normal' && styles.optionLabelActive, { flex: 1, marginBottom: 0, fontSize: typography.sizes.body }]}>Normal</Text>
+                <Text style={[styles.optionLabel, editFreq === 'normal' && styles.optionLabelActive, { fontSize: 12, opacity: 0.7, marginBottom: 0 }]}>Saatte bir</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.optionCard, editFreq === 'high' && styles.optionCardActive, { flexDirection: 'row', alignItems: 'center' }]}
+                onPress={() => setEditFreq('high')}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.optionLabel, editFreq === 'high' && styles.optionLabelActive, { flex: 1, marginBottom: 0, fontSize: typography.sizes.body }]}>Çok</Text>
+                <Text style={[styles.optionLabel, editFreq === 'high' && styles.optionLabelActive, { fontSize: 12, opacity: 0.7, marginBottom: 0 }]}>Yarım saatte bir</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.optionCard, editFreq === 'custom' && styles.optionCardActive, { flexDirection: 'row', alignItems: 'center' }]}
+                onPress={() => setEditFreq('custom')}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.optionLabel, editFreq === 'custom' && styles.optionLabelActive, { flex: 1, marginBottom: 0, fontSize: typography.sizes.body }]}>Özel</Text>
+                <Text style={[styles.optionLabel, editFreq === 'custom' && styles.optionLabelActive, { fontSize: 12, opacity: 0.7, marginBottom: 0 }]}>Kendi aralığını seç</Text>
+              </TouchableOpacity>
+
+              {editFreq === 'custom' && (
+                <View style={[styles.timeInputRow, { marginTop: spacing.sm, backgroundColor: colors.background, padding: spacing.md, borderRadius: 12, alignItems: 'center' }]}>
+                  <Text style={[styles.fieldLabel, { marginBottom: 0, flex: 1 }]}>SAAT ARALIĞI:</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+                    <TextInput
+                      style={[styles.timeInput, { width: 50, paddingVertical: 10, fontSize: 18 }]}
+                      value={editCustomHour}
+                      onChangeText={(t) => setEditCustomHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                      onBlur={() => setEditCustomHour(clampHour(editCustomHour))}
+                      placeholder="01"
+                      placeholderTextColor={colors.textTertiary}
+                      keyboardType="number-pad"
+                      maxLength={2}
+                    />
+                    <Text style={styles.timeColon}>:</Text>
+                    <TextInput
+                      style={[styles.timeInput, { width: 50, paddingVertical: 10, fontSize: 18 }]}
+                      value={editCustomMin}
+                      onChangeText={(t) => setEditCustomMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                      onBlur={() => setEditCustomMin(clampMin(editCustomMin))}
+                      placeholder="30"
+                      placeholderTextColor={colors.textTertiary}
+                      keyboardType="number-pad"
+                      maxLength={2}
+                    />
+                  </View>
+                </View>
+              )}
+            </View>
+
+            <View style={[styles.modalButtons, { marginTop: spacing.xl }]}>
+              <TouchableOpacity style={styles.cancelButton} onPress={closeModal}>
+                <Text style={styles.cancelButtonText}>Vazgeç</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.saveButton} onPress={saveFrequency}>
+                <Text style={styles.saveButtonText}>Kaydet</Text>
+              </TouchableOpacity>
+            </View>
+          </Animated.View>
+        </View>
+      </Modal>
+
     </ScrollView>
   );
 }
@@ -534,6 +899,7 @@ const styles = StyleSheet.create({
   settingValue: { fontFamily: typography.family.primary, fontSize: typography.sizes.body, color: colors.textSecondary },
   editArrow: { fontSize: 20, color: colors.textTertiary, fontWeight: typography.weights.medium as any },
   settingHint: { fontFamily: typography.family.primary, fontSize: 11, color: colors.textTertiary, marginTop: 4, lineHeight: 16 },
+  locationMessage: { fontFamily: typography.family.primary, fontSize: typography.sizes.caption, color: colors.primary, lineHeight: 19, marginTop: spacing.sm },
   
   resetButton: { backgroundColor: colors.errorMuted, borderRadius: 14, paddingVertical: 16, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(242, 139, 130, 0.1)' },
   resetText: { fontFamily: typography.family.primary, fontSize: typography.sizes.body, color: colors.error, fontWeight: typography.weights.medium as any },
@@ -541,8 +907,10 @@ const styles = StyleSheet.create({
 
   // Modal Base
   modalOverlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
+  modalSheet: { backgroundColor: colors.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: spacing.lg, paddingBottom: spacing.xxl, maxHeight: '60%', borderWidth: 1, borderColor: colors.border },
   modalSheetFullscreen: { backgroundColor: colors.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: spacing.lg, paddingBottom: spacing.xxl, height: '90%', borderWidth: 1, borderColor: colors.border },
-  modalHandle: { width: 40, height: 5, borderRadius: 3, backgroundColor: colors.surfaceHighlight, alignSelf: 'center', marginBottom: spacing.md },
+  modalHandleArea: { paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
+  modalHandle: { width: 40, height: 5, borderRadius: 3, backgroundColor: colors.surfaceHighlight, alignSelf: 'center' },
   modalTitle: { fontFamily: typography.family.heading, fontSize: typography.sizes.h3, color: colors.textPrimary, fontWeight: typography.weights.semiBold as any, letterSpacing: -0.3, textAlign: 'center' },
   modalButtons: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg },
   cancelButton: { flex: 1, borderRadius: 14, height: 52, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0, 0, 0, 0.02)', borderWidth: 1, borderColor: 'rgba(0, 0, 0, 0.06)' },

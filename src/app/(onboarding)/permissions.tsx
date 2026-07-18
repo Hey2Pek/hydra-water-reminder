@@ -13,7 +13,7 @@ const features = [
   {
     icon: '🔔',
     title: 'Akıllı Hatırlatıcılar',
-    desc: 'Doğru anlarda nazik ve tekrarlamayan bildirimler',
+    desc: 'Uyku düzeninize ve seçtiğiniz sıklığa göre planlanan hatırlatıcılar',
   },
   {
     icon: '🌡️',
@@ -22,51 +22,41 @@ const features = [
   },
   {
     icon: '🧠',
-    title: 'Uyum Sağlayan Algoritma',
-    desc: 'Siz kullandıkça alışkanlıklarınıza göre daha da akıllı hale gelir',
+    title: 'Dinamik Hedef Motoru',
+    desc: 'Profil, hava, içecek ve egzersiz kayıtlarınıza göre hedefinizi günceller',
   },
 ];
 
 export default function PermissionsScreen() {
   const router = useRouter();
   const setOnboarded = useAppStore((s) => s.setOnboarded);
+  const setNotificationsEnabled = useAppStore((s) => s.setNotificationsEnabled);
   const [isChecking, setIsChecking] = useState(true);
 
   useEffect(() => {
     const checkExisting = async () => {
       const alreadyGranted = await NotificationManager.checkPermissions();
       if (alreadyGranted) {
+        setNotificationsEnabled(true);
         setOnboarded(true);
-        setTimeout(() => {
-          NotificationManager.scheduleDailyReminders();
-        }, 500);
         router.replace('/(tabs)' as any);
       } else {
         setIsChecking(false);
       }
     };
     checkExisting();
-  }, []);
+  }, [router, setNotificationsEnabled, setOnboarded]);
 
   const handleEnable = async () => {
     const granted = await NotificationManager.requestPermissions();
+    setNotificationsEnabled(granted);
     setOnboarded(true);
-    // Start scheduling notifications now that onboarding is complete
-    if (granted) {
-      // Small delay to ensure store has updated isOnboarded before scheduling
-      setTimeout(() => {
-        NotificationManager.scheduleDailyReminders();
-      }, 500);
-    }
     router.replace('/(tabs)' as any);
   };
 
   const handleSkip = () => {
+    setNotificationsEnabled(false);
     setOnboarded(true);
-    // Even if user skips permission, attempt to schedule (will be no-op if permission denied)
-    setTimeout(() => {
-      NotificationManager.scheduleDailyReminders();
-    }, 500);
     router.replace('/(tabs)' as any);
   };
 

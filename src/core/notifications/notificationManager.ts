@@ -1,14 +1,12 @@
-import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import * as NotificationsModule from 'expo-notifications';
 import { useAppStore } from '../../store/useAppStore';
 
-// Detect if we are running in the standard Expo Go client
-const isExpoGo = Constants.appOwnership === 'expo';
-let Notifications: any = null;
+let Notifications: typeof NotificationsModule | null = null;
 
-if (!isExpoGo) {
+if (Platform.OS !== 'web') {
   try {
-    Notifications = require('expo-notifications');
+    Notifications = NotificationsModule;
     // Configure how notifications are handled when the app is in the foreground
     Notifications.setNotificationHandler({
       handleNotification: async () => ({
@@ -39,7 +37,7 @@ export class NotificationManager {
    */
   static async init() {
     if (!Notifications) {
-      console.log('[NotificationManager] Expo Go detected: skipping native channel registration.');
+      console.log('[NotificationManager] Native notifications are unavailable on this platform.');
       return;
     }
 
@@ -51,7 +49,7 @@ export class NotificationManager {
           importance: Notifications.AndroidImportance.MAX,
           vibrationPattern: [0, 250, 250, 250],
           lightColor: '#A8C7FA',
-          sound: true,
+          sound: 'default',
         });
         console.log('[NotificationManager] Channel initialized successfully.');
       } catch (error) {
@@ -87,18 +85,15 @@ export class NotificationManager {
    */
   static async requestPermissions(): Promise<boolean> {
     if (!Notifications) {
-      console.log('[NotificationManager] Simulated notification permission granted in Expo Go.');
-      return true;
+      return false;
     }
 
     try {
-      const { status: existingStatus } = await Notifications.getPermissionsAsync();
-      let finalStatus = existingStatus;
-      if (existingStatus !== 'granted') {
-        const { status } = await Notifications.requestPermissionsAsync();
-        finalStatus = status;
+      let permissions = await Notifications.getPermissionsAsync();
+      if (!this.isPermissionGranted(permissions.status, permissions.ios?.status)) {
+        permissions = await Notifications.requestPermissionsAsync();
       }
-      return finalStatus === 'granted';
+      return this.isPermissionGranted(permissions.status, permissions.ios?.status);
     } catch (error) {
       console.error('[NotificationManager] Error requesting permissions:', error);
       return false;
@@ -110,16 +105,27 @@ export class NotificationManager {
    */
   static async checkPermissions(): Promise<boolean> {
     if (!Notifications) {
-      return true; // Simulate true in Expo Go if notifications not linked
+      return false;
     }
 
     try {
-      const { status } = await Notifications.getPermissionsAsync();
-      return status === 'granted';
+      const permissions = await Notifications.getPermissionsAsync();
+      return this.isPermissionGranted(permissions.status, permissions.ios?.status);
     } catch (error) {
       console.error('[NotificationManager] Error checking permissions:', error);
       return false;
     }
+  }
+
+  private static isPermissionGranted(status: string, iosStatus?: number): boolean {
+    if (status === 'granted') return true;
+    if (!Notifications || iosStatus === undefined) return false;
+
+    return [
+      Notifications.IosAuthorizationStatus?.AUTHORIZED,
+      Notifications.IosAuthorizationStatus?.PROVISIONAL,
+      Notifications.IosAuthorizationStatus?.EPHEMERAL,
+    ].includes(iosStatus);
   }
 
   /**
@@ -212,14 +218,38 @@ export class NotificationManager {
         'Unutmayın: düzenli su içmek enerji seviyenizi yükseltir.',
       ];
 
+      let intervalMinutes = 60;
+      switch (state.notificationFrequency) {
+        case 'high': intervalMinutes = 30; break;
+        case 'normal': intervalMinutes = 60; break;
+        case 'low': intervalMinutes = 120; break;
+        case 'custom':
+          intervalMinutes = Math.max(15, Math.round((state.customNotificationInterval || 1.5) * 60));
+          break;
+      }
+
+      let wakeMinTotal = wake.hour * 60 + wake.minute;
+      let sleepMinTotal = sleep.hour * 60 + sleep.minute;
+      // Handle overnight active ranges
+      if (sleepMinTotal < wakeMinTotal) {
+         sleepMinTotal += 24 * 60;
+      }
+
+      // Avoid late reminders that can encourage drinking immediately before sleep.
+      const reminderEndMinutes = Math.max(
+        wakeMinTotal + intervalMinutes,
+        sleepMinTotal - 120
+      );
+
       let scheduledCount = 0;
 
-      for (let h = 0; h < 24; h++) {
-        if (!this.isHourInWakeRange(h, wake.hour, sleep.hour)) continue;
+      for (let m = wakeMinTotal; m < reminderEndMinutes; m += intervalMinutes) {
+        const d_hour = Math.floor(m / 60) % 24;
+        const d_min = m % 60;
 
         const message = messages[scheduledCount % messages.length];
-        const isMorning = h === wake.hour;
-        const identifier = `${this.REMINDER_ID_PREFIX}${String(h).padStart(2, '0')}`;
+        const isMorning = m === wakeMinTotal;
+        const identifier = `${this.REMINDER_ID_PREFIX}${String(d_hour).padStart(2, '0')}-${String(d_min).padStart(2, '0')}`;
 
         try {
           await Notifications.scheduleNotificationAsync({
@@ -234,21 +264,21 @@ export class NotificationManager {
                 priority: Notifications.AndroidNotificationPriority?.MAX,
                 vibrate: [0, 250, 250, 250],
               }),
-              data: { type: 'reminder', hour: h },
+              data: { type: 'reminder', hour: d_hour, minute: d_min },
             },
             trigger: {
-              type: 'daily',
-              hour: h,
-              minute: 0,
+              type: Notifications.SchedulableTriggerInputTypes.DAILY,
+              hour: d_hour,
+              minute: d_min,
               ...(Platform.OS === 'android' && {
                 channelId: this.CHANNEL_ID,
               }),
             } as any,
           });
           scheduledCount++;
-          console.log(`[NotificationManager] Daily ${h}:00 → scheduled (id: ${identifier})`);
+          console.log(`[NotificationManager] Daily ${String(d_hour).padStart(2, '0')}:${String(d_min).padStart(2, '0')} → scheduled (id: ${identifier})`);
         } catch (err) {
-          console.warn(`[NotificationManager] Failed to schedule daily ${h}:00:`, err);
+          console.warn(`[NotificationManager] Failed to schedule daily ${String(d_hour).padStart(2, '0')}:${String(d_min).padStart(2, '0')}:`, err);
         }
       }
 

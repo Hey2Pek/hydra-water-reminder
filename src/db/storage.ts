@@ -9,13 +9,13 @@ export const zustandStorage: StateStorage = {
     if (isWeb) {
       try {
         window.localStorage.setItem(name, value);
-      } catch (e) {
+      } catch {
         // ignore
       }
     } else {
       try {
         await AsyncStorage.setItem(name, value);
-      } catch (e) {
+      } catch {
         // ignore
       }
     }
@@ -24,14 +24,14 @@ export const zustandStorage: StateStorage = {
     if (isWeb) {
       try {
         return window.localStorage.getItem(name) ?? null;
-      } catch (e) {
+      } catch {
         return null;
       }
     } else {
       try {
         const value = await AsyncStorage.getItem(name);
         return value ?? null;
-      } catch (e) {
+      } catch {
         return null;
       }
     }
@@ -40,16 +40,15 @@ export const zustandStorage: StateStorage = {
     if (isWeb) {
       try {
         window.localStorage.removeItem(name);
-      } catch (e) {
+      } catch {
         // ignore
       }
     } else {
       try {
         await AsyncStorage.removeItem(name);
-      } catch (e) {
+      } catch {
         // ignore
       }
     }
   },
 };
-

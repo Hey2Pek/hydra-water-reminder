@@ -7,20 +7,19 @@ import { spacing } from '../../design-system/theme/spacing';
 import { useAppStore } from '../../store/useAppStore';
 import { HydrationEngine } from '../../core/ai/hydrationEngine';
 
-const { height, width } = Dimensions.get('window');
+const { height } = Dimensions.get('window');
 
 const steps = [
   'Vücut yapınız analiz ediliyor...',
-  'Yaşam tarzınız hesaba katılıyor...',
+  'Günlük hareket düzeyiniz hesaba katılıyor...',
   'Uyku düzeniniz haritalandırılıyor...',
-  'Yerel iklim verileri kontrol ediliyor...',
+  'Saatlik hava maruziyeti planlanıyor...',
   'Kişisel planınız oluşturuluyor...',
 ];
 
 export default function GeneratingScreen() {
   const router = useRouter();
   const profile = useAppStore((s) => s.userProfile);
-  const setDailyGoal = useAppStore((s) => s.setDailyGoal);
   const setBaseGoal = useAppStore((s) => s.setBaseGoal);
 
   const [currentStep, setCurrentStep] = useState(0);
@@ -40,16 +39,15 @@ export default function GeneratingScreen() {
     const timeout = setTimeout(() => {
       const base = HydrationEngine.calculateBaseGoal(profile);
       const dynamic = HydrationEngine.calculateDynamicGoal(base, profile);
-      setGeneratedGoal(dynamic);
       setBaseGoal(dynamic);
-      setDailyGoal(dynamic);
+      setGeneratedGoal(useAppStore.getState().dailyGoal);
     }, steps.length * 700 + 300);
 
     return () => {
       clearInterval(interval);
       clearTimeout(timeout);
     };
-  }, []);
+  }, [profile, setBaseGoal]);
 
   const handleContinue = () => {
     router.push('/(onboarding)/permissions');
@@ -103,7 +101,7 @@ export default function GeneratingScreen() {
               ].filter(Boolean).join(' · ')}
             </Text>
             <Text style={styles.dynamicNote}>
-              Bu baz hedefinizdir. Gün içinde tükettiğiniz içecekler ve egzersizlerle hedefiniz dinamik olarak güncellenecektir.
+              Baz hedefiniz sabit kalır; gerçekleşen egzersizler ve saatlik hava maruziyeti ayrı olarak eklenir.
             </Text>
           </View>
         )}
