@@ -1,5 +1,5 @@
 import type { UserProfile, BeverageLog, ExerciseLog } from '../../store/useAppStore';
-import { calculateHourlyWeatherAdjustment } from './weatherExposureEngine';
+import { referenceFluidGoal } from '../fluid-plan';
 
 // ─── Types ──────────────────────────────────────────────────
 interface ContextData {
@@ -19,61 +19,14 @@ interface TimeSlot {
 // ─── HydrationEngine ───────────────────────────────────────
 export class HydrationEngine {
 
-  /**
-   * Estimates an adult drinking-water baseline.
-   * There is no universal clinical ml/kg formula, so 30 ml/kg is used as a
-   * transparent consumer heuristic with conservative safety bounds.
-   */
+  /** Reference-based drink-volume plan; food share is an explicit assumption. */
   static calculateBaseGoal(profile: UserProfile): number {
-    const demographicFloor = profile.gender === 'female'
-      ? 1700
-      : profile.gender === 'male'
-        ? 2000
-        : 1500;
-
-    if (!profile.weight || !Number.isFinite(profile.weight)) {
-      if (profile.gender === 'female') return 1700;
-      if (profile.gender === 'male') return 2000;
-      return 1850;
-    }
-
-    const estimate = profile.weight * 30;
-    return Math.round(Math.min(3500, Math.max(demographicFloor, estimate)) / 50) * 50;
+    return referenceFluidGoal(profile);
   }
 
-  /**
-   * Adjusts goal using lifestyle factors and real-time context.
-   */
-  static calculateDynamicGoal(
-    baseGoal: number,
-    profile: UserProfile,
-    context?: ContextData
-  ): number {
-    let goal = baseGoal;
-
-    // Habitual non-exercise activity is counted once. Logged workouts are
-    // added separately, so exercise duration and sweat profile are not
-    // multiplied into this baseline.
-    const activityAllowances = {
-      sedentary: 0,
-      light: 100,
-      moderate: 200,
-      active: 300,
-      very_active: 450,
-    };
-    goal += activityAllowances[profile.activityLevel];
-
-    // Compatibility path: a context represents one current hour only.
-    // Daily weather is handled by the time-based exposure ledger.
-    if (context) {
-      goal += calculateHourlyWeatherAdjustment(
-        context.temperature,
-        context.humidity,
-        1
-      );
-    }
-
-    return Math.round(goal);
+  /** Activity/weather metadata cannot establish a personal fluid-loss amount. */
+  static calculateDynamicGoal(baseGoal: number, profile: UserProfile, _context?: ContextData): number {
+    return Number.isFinite(baseGoal) && baseGoal >= 0 ? baseGoal : referenceFluidGoal(profile);
   }
 
   /**
@@ -82,14 +35,19 @@ export class HydrationEngine {
    * - More water in the morning (rehydration after sleep)
    * - Peak during midday
    * - Reduce before bedtime (avoid nocturia)
-   * - Post-exercise boost windows
+   * - Missed portions are never carried forward as a drinking debt
    */
   static generateTimeSlots(
     dailyGoal: number,
     wakeUpTime: string,
     bedTime: string,
-    consumed: number = 0
+    consumed: number = 0,
+    now: Date = new Date()
   ): TimeSlot[] {
+    if (!Number.isFinite(dailyGoal) || dailyGoal <= 0 || !Number.isFinite(now.getTime())) return [];
+    dailyGoal = Math.round(dailyGoal);
+    if (dailyGoal <= 0) return [];
+    consumed = Number.isFinite(consumed) ? Math.max(0, consumed) : 0;
     const safeWake = wakeUpTime || '07:00';
     const safeSleep = bedTime || '23:00';
     const [wakeHour, wakeMinute = 0] = safeWake.split(':').map(Number);
@@ -101,16 +59,15 @@ export class HydrationEngine {
     const wakingMinutes = sleepTotalMinutes - wakeTotalMinutes;
     if (wakingMinutes <= 0) return [];
 
-    const totalSlots = Math.min(Math.ceil(wakingMinutes / 60), 16);
-    const now = new Date();
+    const totalSlots = Math.min(Math.ceil(wakingMinutes / 60), 24);
     let currentTotalMinutes = now.getHours() * 60 + now.getMinutes();
-    if (sleepTotalMinutes > 24 * 60 && currentTotalMinutes < wakeTotalMinutes) {
+    if (sleepTotalMinutes > 24 * 60 && currentTotalMinutes < sleepTotalMinutes - 24 * 60) {
       currentTotalMinutes += 24 * 60;
     }
 
     // Weight distribution helper
-    const getWeight = (hourIndex: number): { weight: number; reason: string } => {
-      const ratio = hourIndex / totalSlots;
+    const getWeight = (hourIndex: number, slotCount = totalSlots): { weight: number; reason: string } => {
+      const ratio = hourIndex / slotCount;
       if (ratio < 0.06) return { weight: 1.8, reason: 'Uykudan sonra hidrasyon' };
       if (ratio < 0.25) return { weight: 1.3, reason: 'Sabah hidrasyonu' };
       if (ratio < 0.5) return { weight: 1.4, reason: 'Zirve aktivite saatleri' };
@@ -124,21 +81,25 @@ export class HydrationEngine {
     for (let i = 0; i < totalSlots; i++) {
       totalWeight += getWeight(i).weight;
     }
+    // A short waking window is not a reason to compress a full daily target.
+    // Keep at least the normal 16-slot planning denominator. This is a UI
+    // allocation policy, not a validated medical drinking-rate limit.
+    let referenceWeight = 0;
+    for (let i = 0; i < 16; i++) referenceWeight += getWeight(i, 16).weight;
+    totalWeight = Math.max(totalWeight, referenceWeight);
 
     const baselineSlots: { hour: number; minute: number; absoluteMinutes: number; label: string; originalAmount: number; reason: string; i: number }[] = [];
     let allocatedSum = 0;
+    let cumulativeWeight = 0;
     for (let i = 0; i < totalSlots; i++) {
       const absoluteMinutes = wakeTotalMinutes + i * 60;
       const hour = Math.floor(absoluteMinutes / 60) % 24;
       const minute = absoluteMinutes % 60;
       const { weight, reason } = getWeight(i);
-      let amount = 0;
-      if (i === totalSlots - 1) {
-        amount = dailyGoal - allocatedSum;
-      } else {
-        amount = Math.round((weight / totalWeight) * dailyGoal);
-        allocatedSum += amount;
-      }
+      cumulativeWeight += weight;
+      const cumulativeAmount = Math.round((cumulativeWeight / totalWeight) * dailyGoal);
+      const amount = Math.max(0, cumulativeAmount - allocatedSum);
+      allocatedSum = cumulativeAmount;
       const label = `${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
       baselineSlots.push({ hour, minute, absoluteMinutes, label, originalAmount: amount, reason, i });
     }
@@ -148,27 +109,22 @@ export class HydrationEngine {
 
     // Recalculate future slots based on remaining goal
     const futureSlots = baselineSlots.filter(s => !isSlotPast(s.absoluteMinutes));
-    const futureWeightSum = futureSlots.reduce((acc, s) => acc + getWeight(s.i).weight, 0);
     const remainingGoal = Math.max(dailyGoal - consumed, 0);
-
-    let futureAllocatedSum = 0;
+    const futureBaselineTotal = futureSlots.reduce((sum, slot) => sum + slot.originalAmount, 0);
+    // Missing logs are not measured dehydration. Never move missed portions
+    // into later slots to "catch up", especially immediately before bedtime.
+    // Earlier intake may reduce future portions, but missing intake cannot
+    // increase a slot above its original suggested portion.
+    const futureScale = futureBaselineTotal > 0
+      ? Math.min(1, remainingGoal / futureBaselineTotal)
+      : 0;
     const slots: TimeSlot[] = baselineSlots.map((s) => {
       const isPast = isSlotPast(s.absoluteMinutes);
       let finalAmount = s.originalAmount;
 
       if (!isPast) {
-        if (remainingGoal <= 0) {
-          finalAmount = 0;
-        } else {
-          const { weight } = getWeight(s.i);
-          const isLastFuture = futureSlots.length > 0 && s.i === futureSlots[futureSlots.length - 1].i;
-          if (isLastFuture) {
-            finalAmount = remainingGoal - futureAllocatedSum;
-          } else {
-            finalAmount = Math.round((weight / futureWeightSum) * remainingGoal);
-            futureAllocatedSum += finalAmount;
-          }
-        }
+        // Round down rather than accumulating rounding remainders in the last slot.
+        finalAmount = Math.max(0, Math.floor(s.originalAmount * futureScale));
       }
 
       return {
@@ -176,7 +132,7 @@ export class HydrationEngine {
         minute: s.minute,
         label: s.label,
         amount: finalAmount,
-        reason: remainingGoal <= 0 && !isPast ? 'Hedefe ulaşıldı! 🎉' : s.reason
+        reason: remainingGoal <= 0 && !isPast ? 'Kayıtlı sıvı planı tamamlandı' : s.reason
       };
     });
 
@@ -248,7 +204,7 @@ export class HydrationEngine {
       'Günün temposunu kaybetmeyin.',
       'Vücudunuz size teşekkür edecek.',
       'Hedefinizde kalın.',
-      'Bu saatlik hedefe neredeyse ulaştınız.',
+      'Bir sonraki içeceğinizde suyu tercih edebilirsiniz.',
     ];
     const msg = messages[Math.floor(Math.random() * messages.length)];
 
@@ -256,41 +212,31 @@ export class HydrationEngine {
   }
 
   /**
-   * Calculates total water compensation needed for today's beverage logs.
+   * Legacy compatibility API. Drinks do not create an automatic water debt.
    */
-  static calculateBeverageCompensation(logs: BeverageLog[]): number {
-    return logs.reduce((sum, log) => sum + log.waterCompensation, 0);
+  static calculateBeverageCompensation(_logs: BeverageLog[]): number {
+    // Compatibility API: beverages no longer create an automatic water debt.
+    return 0;
   }
 
   /**
    * Calculates total water compensation needed for today's exercise logs.
    */
-  static calculateExerciseCompensation(logs: ExerciseLog[]): number {
-    return logs.reduce((sum, log) => sum + log.waterCompensation, 0);
+  static calculateExerciseCompensation(_logs: ExerciseLog[]): number {
+    // Legacy estimates stay in logs/history but never become new fluid debts.
+    return 0;
   }
 
   /**
-   * Calculates full dynamic goal from base + beverage + exercise compensations.
+   * Calculates full dynamic goal from base + exercise and weather allowances.
    */
   static calculateFullDynamicGoal(
     baseGoal: number,
-    beverageLogs: BeverageLog[],
-    exerciseLogs: ExerciseLog[],
-    context?: { temperature: number; humidity: number; steps: number }
+    _beverageLogs: BeverageLog[],
+    _exerciseLogs: ExerciseLog[],
+    _context?: { temperature: number; humidity: number; steps: number }
   ): number {
-    let goal = baseGoal;
-    goal += HydrationEngine.calculateBeverageCompensation(beverageLogs);
-    goal += HydrationEngine.calculateExerciseCompensation(exerciseLogs);
-
-    if (context) {
-      goal += calculateHourlyWeatherAdjustment(
-        context.temperature,
-        context.humidity,
-        1
-      );
-    }
-
-    return Math.round(goal);
+    return Number.isFinite(baseGoal) && baseGoal >= 0 ? Math.round(baseGoal) : 0;
   }
 
   /**
@@ -302,7 +248,8 @@ export class HydrationEngine {
   ): number {
     if (history.length === 0) return 0;
 
-    const recentDays = history.slice(-7);
+    const recentDays = history.filter(day => day.goal > 0).slice(-7);
+    if (recentDays.length === 0) return 0;
     let score = 0;
 
     for (const day of recentDays) {

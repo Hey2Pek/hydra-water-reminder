@@ -1,5 +1,6 @@
+import { useTranslation } from "../i18n";
 import React from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View, Linking } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../design-system/theme/colors';
@@ -36,6 +37,7 @@ function InfoSection({ emoji, title, description, details }: InfoSectionProps) {
 }
 
 export default function EngineInfoScreen() {
+  const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
@@ -54,92 +56,50 @@ export default function EngineInfoScreen() {
       </TouchableOpacity>
 
       <View style={styles.header}>
-        <Text style={styles.title}>Hydra Algoritması</Text>
+        <Text style={styles.title}>{t("Hydra Algoritması")}</Text>
         <Text style={styles.subtitle}>
-          Günlük hedefinizin hangi tahminlerden ve gerçek zamanlı verilerden oluştuğunu şeffaf biçimde görün.
-        </Text>
+          {t("Günlük hedefinizin hangi tahminlerden ve gerçek zamanlı verilerden oluştuğunu şeffaf biçimde görün.")}</Text>
       </View>
 
       <View style={styles.noticeCard}>
         <Text selectable style={styles.noticeText}>
-          Hydra bir tıbbi tanı aracı değildir. Baz hedefi anlaşılır bir kilo tahminiyle oluşturur;
-          gerçekleşen egzersizleri ve saatlik hava maruziyetini ayrı katmanlar olarak ekler.
-        </Text>
+          {t("Hydra hedefleri ürün tahminleridir; kişisel sıvı ihtiyacınızı ölçmez ve tıbbi öneri vermez. Sağlık uzmanınızın sıvı önerisi veya kısıtlaması önceliklidir.")}</Text>
       </View>
 
-      <InfoSection
-        emoji="⚖️"
-        title="Baz Su Hedefi"
-        description="Günlük sade su alışkanlığı için sabit başlangıç değeri."
-        details={[
-          'Kilo başına 30 ml, tüketici uygulaması için şeffaf bir başlangıç tahmini olarak kullanılır.',
-          'Baz tahmin 1500–3500 ml arasında sınırlandırılır ve 50 ml’ye yuvarlanır.',
-          'Boy, yaş, varsayılan egzersiz süresi ve terleme seviyesi hedefi üst üste çarpmaz.',
-          'Gerçek ihtiyaç; beslenme, sağlık durumu ve kişisel sıvı kaybına göre değişebilir.',
-        ]}
-      />
+      <InfoSection emoji="💧" title={t("Referans sıvı planı")} description={t("Kesin kişisel ihtiyaç veya zorunlu sade su miktarı değildir.")}
+        details={[t("EFSA toplam su referansı yetişkin erkeklerde 2,5 L, kadınlarda 2,0 L’dir; besin ve tüm içeceklerdeki suyu kapsar."),
+          t("Besinlerden %20 katkı varsayılır; besinler ölçülmez. Buradan erkeklerde 2000 ml, kadınlarda 1600 ml içecek planı türetilir."),
+          t("Diğer seçeneğinde 1800 ml genel başlangıç kullanılır; bu ayrı bir biyolojik grup için doğrulanmış ihtiyaç değildir."),
+          t("4–8 ve 9–13 yaşta yaşa uygun referanslar kullanılır; 4 yaş altında otomatik miktar önerilmez. Uygulama kullanımı engellenmez."),
+          t("Gebelik ve emzirme referansları isteğe bağlıdır. Sağlık uzmanınızın planı her zaman önceliklidir; kişisel plan veya hedefsiz izleme seçebilirsiniz."),
+          t("Kilo, boy ve aktivite seviyesi otomatik çarpan değildir. Referans planları 50 ml’ye yuvarlanır.")]} />
 
-      <InfoSection
-        emoji="🏃"
-        title="Aktivite ve Egzersiz"
-        description="Aynı hareket kaybının iki kez sayılmasını önleyen katman."
-        details={[
-          'Günlük aktivite seviyesine yüzde çarpanı yerine tek seferlik, sınırlı bir hareket payı eklenir.',
-          'Yalnızca gerçekten kaydettiğiniz antrenmanlar; süre, mesafe veya seçilen tempo ve aktiviteye özel MET değerine göre eklenir.',
-          'Boy-kilo oranı ve profilinizdeki terleme eğilimi tahmini sınırlı oranlarda kişiselleştirir.',
-          'Kişisel terleme hızı bilinmiyorsa egzersiz değerleri muhafazakâr tahminlerdir.',
-          'Ateş ve özel sağlık durumları genel formülle otomatik yükseltilmez; sağlık uzmanı önerisi önceliklidir.',
-        ]}
-      />
+      <InfoSection emoji="☕" title={t("Sıvı ve içecek tercihleri")} description={t("Sıvı sağlaması, sağlıklı bir içecek olduğu anlamına gelmez.")}
+        details={[t("Sade su ayrı kaydedilir. Alkolsüz içecek hacimleri sıvı toplamına katılır; bu vücutta tutulan suyun ölçümü değildir."),
+          t("Kafein ve serbest şeker, içecek miktarına göre tahmini hesaplanır. Bilinmeyen içerik sıfır kabul edilmez; eski kayıtlara yeni içerik uydurulmaz."),
+          t("Sağlıklı yetişkinler için kafein değerlendirme referansı günlük 400 mg, gebelik/emzirmede 200 mg’dır. Bunlar tüketim hedefi veya kişisel güvenlik garantisi değildir."),
+          t("WHO serbest şekeri günlük enerjinin %10’undan az tutmayı, %5’in altının ek yarar sağlayabileceğini belirtir. 2000 kcal örneğinde 50 ve 25 g, tüm beslenmeyi kapsar."),
+          t("Alkol ayrı kaydedilir; hidrasyon kredisi veya otomatik telafi borcu verilmez. Su içmek alkolün etkilerini gidermez.")]} />
 
-      <InfoSection
-        emoji="🌡️"
-        title="Saatlik Hava Maruziyeti"
-        description="Sıcaklık ve nem bütün güne tek seferde uygulanmaz."
-        details={[
-          'Uyanma ve uyuma saatleri arasındaki her saat ayrı değerlendirilir.',
-          'Sıcaklık ve nemi ayrı ayrı çarpmak yerine hissedilen sıcaklık kullanılır.',
-          'Dış hava verisinin bütün saati dışarıda geçirdiğiniz anlamına gelmediği kabul edilir.',
-          'Günlük hava eklemesi 750 ml ile sınırlandırılır.',
-          'Saatlik sıcaklık, nem ve hissedilen sıcaklık verileri Open-Meteo tarafından sağlanır.',
-        ]}
-      />
+      <InfoSection emoji="🌡️" title={t("Hava ve aktivite")} description={t("Bilgilendirme var; ölçülmeyen kayıplardan kesin mililitre üretilmez.")}
+        details={[t("Sıcaklık ve nem serinlemeyi ve ter kaybını etkileyebilir. Şehirde bulunmanız, dışarıda geçirdiğiniz süreyi veya kıyafetinizi göstermez."),
+          t("Hava uyarılarının eşikleri ürün bilgilendirme kurallarıdır; klinik risk sınıflaması veya sıvı kaybı formülü değildir."),
+          t("Konum isteğe bağlıdır; yalnızca uygulama kullanılırken hava için kontrol edilir. Arka plan seyahat takibi kaldırılmıştır."),
+          t("Egzersizin süre, mesafe, tempo ve MET bilgileri kaydedilir. Kişisel ter kaybı ölçülmediği için günlük plana otomatik ml eklenmez."),
+          t("Yoğun fiziksel iş veya uzun egzersizde genel plan yeterli olmayabilir. Kişisel spor planınız veya sağlık uzmanı önerisi önceliklidir.")]} />
 
-      <InfoSection
-        emoji="📍"
-        title="Şehir Değişikliği"
-        description="Geçmiş korunur, yalnızca kalan zaman yeniden planlanır."
-        details={[
-          'Tamamlanmış saatlerin hava etkisi kilitlenir ve geriye dönük değiştirilmez.',
-          'Yeni konum algılandığında değişiklik anından uyku saatine kadar yeni tahmin kullanılır.',
-          'Aynı konumda yapılan kontroller hedefi sürekli ileri geri oynatmaz.',
-          'Yeni hedef, o ana kadar içilmiş su miktarının altına düşürülmez.',
-        ]}
-      />
+      <InfoSection emoji="🕒" title={t("Kayıt, hatırlatma ve geçmiş")} description={t("Planı tamamlamak için fazla içmeye teşvik edilmez.")}
+        details={[t("Hatırlatmalar seçtiğiniz saatlerde çalışır; kayıtlı sıvı planı dolunca o gün durur. Eksik kayıt gerçek sıvı açığı değildir."),
+          t("Geçmiş hedefler ve kazanılmış seriler yeniden yazılmaz. Güncelleme günü önceki plan korunur, yeni referans ertesi gün başlar."),
+          t("Plan yüzdesi ve seri yalnızca kayıtları gösterir; sağlıklı içecek seçimi veya gerçek hidrasyon göstergesi değildir.")]} />
 
-      <InfoSection
-        emoji="☕"
-        title="İçeceklerin Etkisi"
-        description="Kafeinli içecekler otomatik olarak dehidrasyon kabul edilmez."
-        details={[
-          'Orta miktardaki kahve ve çay için sabit ek su hedefi oluşturulmaz.',
-          'Enerji içecekleri kafein ve şeker nedeniyle ölçülü tüketilmelidir.',
-          'Alkol için gösterilen telafi miktarı sınırlı bir wellness tahminidir.',
-          'Uygulamanın ana hedefi sade su alışkanlığıdır; diğer içecek kayıtları bilgilendirme amaçlıdır.',
-        ]}
-      />
-
-      <InfoSection
-        emoji="🕒"
-        title="Günlük Zamanlama"
-        description="Hedef uyanık olduğunuz saatlere dağıtılır."
-        details={[
-          'Sabah porsiyonları gece boyunca oluşan sıvı açığını nazikçe kapatacak biçimde daha yüksektir.',
-          'Tükettiğiniz miktar değiştikçe yalnızca gelecekteki içme dilimleri yeniden dağıtılır.',
-          'Uyku öncesinde gece idrara kalkma riskini azaltmak için porsiyonlar küçültülür.',
-          'Yeni gün başladığında önceki günün hava maruziyeti taşınmaz ve yeni saatlik plan oluşturulur.',
-        ]}
-      />
+      {[['EFSA — Water', 'https://www.efsa.europa.eu/en/efsajournal/pub/1459'],
+        ['EFSA — Caffeine', 'https://www.efsa.europa.eu/en/topics/topic/caffeine'],
+        ['WHO — Healthy diet', 'https://www.who.int/news-room/fact-sheets/detail/healthy-diet'],
+        ['NATA — Fluid replacement', 'https://www.nata.org/press-release/nata-publishes-new-fluid-replacement-physically-active-position-statement-journal-athletic-training']].map(([label, url]) =>
+        <TouchableOpacity key={url} accessibilityRole="link" onPress={() => { Linking.openURL(url).catch(() => {}); }} style={{ paddingVertical: spacing.sm }}>
+          <Text style={{ color: colors.primary }}>{label} ↗</Text>
+        </TouchableOpacity>)}
     </ScrollView>
   );
 }

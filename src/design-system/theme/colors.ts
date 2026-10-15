@@ -30,6 +30,8 @@ export const colors = {
   borderLight: 'rgba(27, 96, 209, 0.15)',
   glassBackground: 'rgba(255, 255, 255, 0.85)',
   overlay: 'rgba(28, 39, 56, 0.35)',
+  glassOverlay: 'rgba(28, 39, 56, 0.18)',
+  glassPressed: 'rgba(255, 255, 255, 0.12)',
 
   // Gradient stops for progress ring
   gradientStart: '#1B60D1',

@@ -22,3 +22,11 @@ export const hitSlop = {
   left: 12,
   right: 12,
 } as const;
+
+// Conditional iOS chrome only; existing Android/older-iOS spacing is unchanged.
+export const glassLayout = {
+  tabHeight: 68,
+  actionSize: 56,
+  tabActionSize: 48,
+  sheetRadius: 28,
+} as const;

@@ -1,124 +1,59 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Dimensions, TouchableOpacity } from 'react-native';
+import { useTranslation } from '../../i18n';
+import React, { useEffect, useMemo } from 'react';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
+import { FluidPlanSettings } from '../../components/FluidPlanSettings';
+import { GlassPrimaryButton } from '../../components/ui/glass-primary-button';
 import { useAppStore } from '../../store/useAppStore';
 import { HydrationEngine } from '../../core/ai/hydrationEngine';
 
-const { height } = Dimensions.get('window');
-
-const steps = [
-  'Vücut yapınız analiz ediliyor...',
-  'Günlük hareket düzeyiniz hesaba katılıyor...',
-  'Uyku düzeniniz haritalandırılıyor...',
-  'Saatlik hava maruziyeti planlanıyor...',
-  'Kişisel planınız oluşturuluyor...',
-];
 
 export default function GeneratingScreen() {
+  const { t } = useTranslation();
   const router = useRouter();
-  const profile = useAppStore((s) => s.userProfile);
-  const setBaseGoal = useAppStore((s) => s.setBaseGoal);
+  const profile = useAppStore((state) => state.userProfile);
+  const setBaseGoal = useAppStore((state) => state.setBaseGoal);
+  const generatedGoal = useAppStore((state) => state.dailyGoal);
+  const baseline = useMemo(() => HydrationEngine.calculateDynamicGoal(
+    HydrationEngine.calculateBaseGoal(profile), profile
+  ), [profile]);
 
-  const [currentStep, setCurrentStep] = useState(0);
-  const [generatedGoal, setGeneratedGoal] = useState<number | null>(null);
-
-  useEffect(() => {
-    // Animate through steps
-    const interval = setInterval(() => {
-      setCurrentStep((prev) => {
-        if (prev < steps.length - 1) return prev + 1;
-        clearInterval(interval);
-        return prev;
-      });
-    }, 700);
-
-    // Calculate goal after "animation"
-    const timeout = setTimeout(() => {
-      const base = HydrationEngine.calculateBaseGoal(profile);
-      const dynamic = HydrationEngine.calculateDynamicGoal(base, profile);
-      setBaseGoal(dynamic);
-      setGeneratedGoal(useAppStore.getState().dailyGoal);
-    }, steps.length * 700 + 300);
-
-    return () => {
-      clearInterval(interval);
-      clearTimeout(timeout);
-    };
-  }, [profile, setBaseGoal]);
-
-  const handleContinue = () => {
-    router.push('/(onboarding)/permissions');
-  };
+  useEffect(() => { setBaseGoal(baseline); }, [baseline, setBaseGoal]);
 
   return (
-    <View style={styles.container}>
-      {/* Steps List */}
+    <ScrollView style={{ flex: 1, backgroundColor: colors.background }}
+      contentInsetAdjustmentBehavior="never"
+      contentContainerStyle={[styles.container, { flex: undefined, flexGrow: 1 }]}
+    >
       <View style={styles.content}>
         <Text style={styles.step}>05 / 05</Text>
-        <Text style={styles.title}>
-          {generatedGoal ? 'Planınız hazır.' : 'Planınız oluşturuluyor'}
+        <Text style={styles.title}>{t('Planınız hazır.')}</Text>
+        <Text style={[styles.stepText, styles.stepTextActive, { marginBottom: spacing.lg }]}>
+          {t('Başlangıç planınız referans verilere dayanır. Kişisel ihtiyaç ölçümü değildir; istediğinizde değiştirebilir veya hedefsiz izleyebilirsiniz.')}
         </Text>
-
-        <View style={styles.stepsList}>
-          {steps.map((text, i) => (
-            <View key={i} style={styles.stepRow}>
-              <View
-                style={[
-                  styles.dot,
-                  i <= currentStep && styles.dotActive,
-                  i < currentStep && styles.dotCompleted,
-                ]}
-              />
-              <Text
-                style={[
-                  styles.stepText,
-                  i <= currentStep && styles.stepTextActive,
-                ]}
-              >
-                {text}
-              </Text>
-            </View>
-          ))}
-        </View>
-
-        {/* Result */}
-        {generatedGoal && (
-          <View style={styles.resultCard}>
-            <Text style={styles.resultLabel}>GÜNLÜK HEDEFİNİZ</Text>
-            <View style={styles.resultRow}>
-              <Text style={styles.resultNumber}>{generatedGoal}</Text>
-              <Text style={styles.resultUnit}>ml</Text>
-            </View>
-            <Text style={styles.resultNote}>
-              Hesaplanan veriler: {[
-                profile.weight ? `${profile.weight}kg` : null,
-                profile.gender === 'male' ? 'Erkek' : profile.gender === 'female' ? 'Kadın' : profile.gender === 'other' ? 'Diğer' : null,
-                `${profile.activityLevel === 'sedentary' ? 'Hareketsiz' : profile.activityLevel === 'light' ? 'Az Aktif' : profile.activityLevel === 'moderate' ? 'Orta Aktif' : profile.activityLevel === 'active' ? 'Çok Aktif' : 'Süper Aktif'} aktivite`,
-                profile.city || null,
-              ].filter(Boolean).join(' · ')}
-            </Text>
-            <Text style={styles.dynamicNote}>
-              Baz hedefiniz sabit kalır; gerçekleşen egzersizler ve saatlik hava maruziyeti ayrı olarak eklenir.
-            </Text>
+        <View style={styles.resultCard}>
+          <Text style={styles.resultLabel}>{t('REFERANS SIVI PLANINIZ')}</Text>
+          <View style={styles.resultRow}>
+            <Text selectable style={styles.resultNumber}>{generatedGoal > 0 ? generatedGoal : '—'}</Text>
+            <Text style={styles.resultUnit}>ml</Text>
           </View>
-        )}
-      </View>
-
-      {/* Continue button */}
-      {generatedGoal && (
-        <View style={styles.footer}>
-          <TouchableOpacity
-            style={styles.button}
-            onPress={handleContinue}
-          >
-            <Text style={styles.buttonText}>Devam Et</Text>
-          </TouchableOpacity>
+          <Text style={styles.resultNote}>
+            {t('Sade su ayrı gösterilir. Alkolsüz içecekler sıvı kaydına eklenir; şeker ve kafein ayrıca değerlendirilir. Besinler kaydedilmez.')}
+          </Text>
+          <Text style={styles.dynamicNote}>
+            {t('Planı tamamlamak için kendinizi zorlamayın. Eksik kayıt gerçek sıvı açığı değildir; fazla şeker veya kafein suyla telafi edilmez.')}
+          </Text>
         </View>
-      )}
-    </View>
+        <FluidPlanSettings />
+      </View>
+      <View style={styles.footer}>
+        <GlassPrimaryButton style={styles.button} textStyle={styles.buttonText}
+          label={t('Devam Et')} onPress={() => router.push('/(onboarding)/permissions')} />
+      </View>
+    </ScrollView>
   );
 }
 
@@ -127,7 +62,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
     paddingHorizontal: spacing.lg,
-    paddingTop: height * 0.08,
+    paddingTop: spacing.lg,
     paddingBottom: spacing.xxl,
     justifyContent: 'space-between',
   },

@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Hydra",
+    "NSLocationWhenInUseUsageDescription": "Hydra, isteğe bağlı yerel hava bilgisi göstermek için yaklaşık konumunuzu kullanır. Konumdan kişisel sıvı kaybınız hesaplanmaz."
+  },
+  "android": {
+    "app_name": "Hydra"
+  }
+}

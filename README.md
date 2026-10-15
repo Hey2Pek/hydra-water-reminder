@@ -1,60 +1,40 @@
 # Hydra
 
-Hydra; kullanıcı profili, uyku düzeni, şehir hava durumu, içecekler ve egzersizlere göre günlük su hedefini güncelleyen Expo tabanlı bir hidrasyon takip uygulamasıdır.
+Hydra, suyu önceliklendiren Türkçe/İngilizce bir sıvı kayıt ve hatırlatma uygulamasıdır. Kaydedilen sıvı miktarı, gerçek hidrasyon ölçümü veya sağlık puanı değildir.
 
-## Teknoloji
+## Davranış
 
-- Expo SDK 56, React Native 0.85 ve React 19
-- Expo Router ile onboarding ve sekmeli navigasyon
-- Zustand ile global durum yönetimi
-- Native'de AsyncStorage, web'de localStorage ile offline kalıcılık
-- Expo Notifications ile tekrarlayan yerel hatırlatıcılar
-- Open-Meteo ile şehir bazlı sıcaklık ve nem verisi
-- Jest/`jest-expo`, TypeScript ve Expo ESLint kalite kontrolleri
+- Sade su ve diğer alkolsüz içecekler ayrı gösterilir; alkolsüz içecek hacmi sıvı toplamına eklenir.
+- Tahmini kafein ve serbest şeker ayrıca değerlendirilir. Alkol ayrı kaydedilir; hedefe sayılmaz, otomatik telafi miktarı önerilmez.
+- EFSA referanslarından açık bir besin katkısı varsayımıyla başlangıç sıvı planı türetilir. Kullanıcı kişisel plan, hedefsiz izleme ve isteğe bağlı sade su alışkanlığı seçebilir. Sağlık uzmanının önerisi/kısıtlaması önceliklidir.
+- İsteğe bağlı konum yalnızca uygulama kullanılırken yerel hava bilgisi sağlar. Sıcaklık/nem bilgilendirmesi vardır; ölçülmeyen maruziyetten veya egzersizden otomatik kesin su borcu üretilmez. Arka plan seyahat takibi yoktur.
+- Bildirimler nötrdür; kayıtlı plan dolunca o gün durur. Kaçırılan miktarlar son saatlere sıkıştırılmaz.
+- Geçmiş ve seriler korunur. Mantıksal gün 04:00'te değişir; geçmiş en fazla 30 gün saklar.
+- Cihaz dili Türkçeyse Türkçe, değilse İngilizce varsayılır. Ayarlardan bağımsız dil seçilebilir.
+- Desteklenen iOS cihazlarında yerel Liquid Glass, diğer cihazlarda mevcut tasarım kullanılır.
 
-## Geliştirme
+## Teknoloji ve geliştirme
 
-```bash
-npm install
+Expo SDK 56, React Native 0.85, React 19, Expo Router, Zustand, AsyncStorage, Expo Notifications, Open-Meteo ve Expo UI kullanılır. Android/iOS uygulama kimliği mevcut mağaza kaydıyla eşleşen `com.emirhanguler.hydra` olarak korunur.
+
+```sh
+npm ci
 npm start
 ```
 
-Platform komutları:
-
-```bash
-npm run android
-npm run ios
-npm run web
-```
-
-Kalite kontrolleri:
-
-```bash
+```sh
 npm run typecheck
 npm run lint
 npm test
 npx expo-doctor
 ```
 
-## Proje yapısı
+Native modül veya izin değişiklikleri yeni native build gerektirir; yalnızca JavaScript yenilemek yeterli değildir.
 
-```text
-src/
-├── app/                  Expo Router ekranları ve layout'lar
-├── components/           Paylaşılan UI bileşenleri
-├── core/
-│   ├── ai/               Hidrasyon hedefi ve zaman çizelgesi motoru
-│   ├── notifications/    Native bildirim planlama
-│   └── weather/          Şehir geocoding ve güncel hava servisi
-├── db/                   Zustand kalıcılık adaptörü
-├── design-system/        Renk, tipografi ve spacing token'ları
-└── store/                Uygulama durumu ve günlük kayıt mantığı
-```
+## Yayınlama
 
-## Davranış notları
+[iOS build ve TestFlight rehberi](docs/RELEASING.md). Production profili mağaza dağıtımı ve uzaktan otomatik build numarası artırma kullanır. Kaynak kodunu pushlamak build başlatmaz veya App Store'da yayınlamaz.
 
-- Mantıksal gün gece 04:00'te değişir.
-- Günlük geçmiş en fazla 30 kayıt saklar.
-- Bildirimler kullanıcının uyanma saatinden başlar ve yatmadan iki saat önce sona erer.
-- Hava isteği başarısız olursa son başarılı değer korunur; temel takip offline çalışmaya devam eder.
-- Android ve iOS uygulama kimliği `com.emirhanguler.hydra` olarak yapılandırılmıştır.
+## Gizli bilgiler
+
+Token, Apple imzalama anahtarı, sertifika, provisioning profili, servis hesabı ve gerçek `.env` dosyaları repoya eklenmemelidir. EAS kimlik bilgilerini EAS/Apple'ın güvenli akışında yönetin. Proje UUID'si ve bundle identifier gizli anahtar değildir. `.gitignore` ile `.easignore` yerel/gizli dosyaları ve build çıktılarını dışlar; örnek ortam dosyaları gerçek sır içermemelidir.

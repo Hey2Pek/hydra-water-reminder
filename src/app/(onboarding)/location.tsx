@@ -1,17 +1,16 @@
+import { useTranslation } from "../../i18n";
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
@@ -22,17 +21,15 @@ import {
 } from '../../core/location/locationService';
 import {
   disableBackgroundLocationTracking,
-  enableBackgroundLocationTracking,
 } from '../../core/location/locationTasks';
 
 type SyncState = 'idle' | 'loading' | 'success' | 'error';
 
 export default function LocationScreen() {
+  const { t } = useTranslation();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const profile = useAppStore((state) => state.userProfile);
   const locationMode = useAppStore((state) => state.locationMode);
-  const backgroundEnabled = useAppStore((state) => state.backgroundLocationEnabled);
   const weatherTemp = useAppStore((state) => state.weatherTemp);
   const weatherHumidity = useAppStore((state) => state.weatherHumidity);
   const weatherApparentTemp = useAppStore((state) => state.weatherApparentTemp);
@@ -46,32 +43,31 @@ export default function LocationScreen() {
   const [manualVisible, setManualVisible] = useState(locationMode === 'manual');
   const [manualCity, setManualCity] = useState(locationMode === 'manual' ? profile.city : '');
   const [message, setMessage] = useState('');
-  const [backgroundBusy, setBackgroundBusy] = useState(false);
 
   const handleAutomaticLocation = async () => {
     setSyncState('loading');
-    setMessage('Konumunuz ve saatlik hava tahmini hazırlanıyor…');
+    setMessage("Konumunuz ve saatlik hava tahmini hazırlanıyor…");
     try {
       const result = await requestAndSyncAutomaticLocation();
       if (result.status === 'permission-denied') {
         setSyncState('error');
         setManualVisible(true);
-        setMessage('Konum izni verilmedi. Şehrinizi elle seçerek devam edebilirsiniz.');
+        setMessage("Konum izni verilmedi. Şehrinizi elle seçerek devam edebilirsiniz.");
         return;
       }
       if (result.status === 'services-disabled') {
         setSyncState('error');
         setManualVisible(true);
-        setMessage('Konum servisleri kapalı. Açabilir veya şehrinizi elle girebilirsiniz.');
+        setMessage("Konum servisleri kapalı. Açabilir veya şehrinizi elle girebilirsiniz.");
         return;
       }
       setSyncState('success');
       setManualVisible(false);
-      setMessage('Konum yalnızca hava etkisini hesaplamak için kullanılıyor.');
+      setMessage("Konum yalnızca isteğe bağlı hava bilgisi için kullanılır; arka planda takip yapılmaz.");
     } catch {
       setSyncState('error');
       setManualVisible(true);
-      setMessage('Konum veya hava verisi alınamadı. Şehrinizi elle seçebilirsiniz.');
+      setMessage("Konum veya hava verisi alınamadı. Şehrinizi elle seçebilirsiniz.");
     }
   };
 
@@ -79,7 +75,7 @@ export default function LocationScreen() {
     const city = manualCity.trim();
     if (city.length < 2) return;
     setSyncState('loading');
-    setMessage('Şehir ve saatlik hava tahmini hazırlanıyor…');
+    setMessage("Şehir ve saatlik hava tahmini hazırlanıyor…");
     try {
       try {
         await disableBackgroundLocationTracking();
@@ -88,38 +84,14 @@ export default function LocationScreen() {
       }
       await syncManualCity(city);
       setSyncState('success');
-      setMessage('Şehir elle seçildi. Hava durumu bu konuma göre güncellenecek.');
+      setMessage("Şehir elle seçildi. Hava durumu bu konuma göre güncellenecek.");
     } catch {
       // Offline onboarding should not be blocked. The root sync retries later.
       useAppStore.getState().setBackgroundLocationEnabled(false);
       updateProfile({ city });
       setLocationMode('manual');
       setSyncState('success');
-      setMessage('Şehir kaydedildi. İnternet bağlantısı geldiğinde hava verisi yenilenecek.');
-    }
-  };
-
-  const handleBackgroundChange = async (enabled: boolean) => {
-    setBackgroundBusy(true);
-    try {
-      if (!enabled) {
-        await disableBackgroundLocationTracking();
-        setMessage('Şehir değişikliği yalnızca uygulamayı açtığınızda kontrol edilecek.');
-        return;
-      }
-
-      const result = await enableBackgroundLocationTracking();
-      if (result === 'enabled') {
-        setMessage('Şehir değişiklikleri düşük güç tüketimiyle otomatik algılanacak.');
-      } else if (result === 'unavailable') {
-        setMessage('Arka plan takibi bu çalışma ortamında kullanılamıyor; uygulama açıldığında kontrol edilecek.');
-      } else {
-        setMessage('Arka plan izni verilmedi; uygulama açıldığında konum kontrol edilecek.');
-      }
-    } catch {
-      setMessage('Arka plan konum ayarı tamamlanamadı. Daha sonra Ayarlar’dan deneyebilirsiniz.');
-    } finally {
-      setBackgroundBusy(false);
+      setMessage("Şehir kaydedildi. İnternet bağlantısı geldiğinde hava verisi yenilenecek.");
     }
   };
 
@@ -140,10 +112,10 @@ export default function LocationScreen() {
     <KeyboardAvoidingView style={styles.flex} behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
         style={styles.scroll}
-        contentInsetAdjustmentBehavior="automatic"
+        contentInsetAdjustmentBehavior="never"
         contentContainerStyle={[
           styles.container,
-          { paddingTop: Math.max(insets.top, spacing.xl), paddingBottom: insets.bottom + 40 },
+          { paddingTop: spacing.lg, paddingBottom: spacing.xxl },
         ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -151,10 +123,9 @@ export default function LocationScreen() {
       >
         <View style={styles.header}>
           <Text style={styles.step}>04 / 05</Text>
-          <Text style={styles.title}>Konumunuza göre uyarlayalım</Text>
+          <Text style={styles.title}>{t("Hava bilgisi ekleyelim mi?")}</Text>
           <Text style={styles.subtitle}>
-            Saatlik sıcaklık, nem ve hissedilen sıcaklığı kullanarak yalnızca maruz kaldığınız saatlerin hedefini ayarlarız.
-          </Text>
+            {t("Sıcaklık ve nem için isteğe bağlı bilgilendirme gösteririz. Konumdan kişisel sıvı kaybı veya ek su miktarı hesaplanmaz.")}</Text>
         </View>
 
         <View style={styles.locationCard}>
@@ -163,14 +134,14 @@ export default function LocationScreen() {
           </View>
           <View style={styles.locationContent}>
             <Text style={styles.locationTitle}>
-              {syncState === 'success' && profile.city ? profile.city : 'Mevcut konum'}
+              {syncState === 'success' && profile.city ? profile.city : t("Mevcut konum")}
             </Text>
             {syncState === 'success' && weatherTemp !== null ? (
               <Text style={styles.locationDetail}>
-                {weatherTemp}°C · hissedilen {weatherApparentTemp ?? weatherTemp}°C · %{weatherHumidity ?? 0} nem
+                {t('{0}° · hissedilen {1}° · %{2}', { 0: weatherTemp, 1: weatherApparentTemp ?? weatherTemp, 2: weatherHumidity ?? 0 })}
               </Text>
             ) : (
-              <Text style={styles.locationDetail}>Yaklaşık konum yeterlidir; hassas konum geçmişi saklanmaz.</Text>
+              <Text style={styles.locationDetail}>{t("Yaklaşık konum yeterlidir; hassas konum geçmişi saklanmaz.")}</Text>
             )}
           </View>
         </View>
@@ -185,41 +156,20 @@ export default function LocationScreen() {
             <ActivityIndicator color={colors.textInverse} />
           ) : (
             <Text style={styles.primaryButtonText}>
-              {locationMode === 'automatic' ? 'Konumu Yenile' : 'Konumumu Kullan'}
+              {locationMode === 'automatic' ? t("Konumu Yenile") : t("Konumumu Kullan")}
             </Text>
           )}
         </TouchableOpacity>
 
-        {locationMode === 'automatic' && syncState === 'success' && (
-          <View style={styles.backgroundCard}>
-            <View style={styles.backgroundCopy}>
-              <Text style={styles.backgroundTitle}>Seyahatleri otomatik algıla</Text>
-              <Text style={styles.backgroundText}>
-                Şehir değiştirdiğinizde geçmiş saatler korunur, sadece günün kalan kısmı yenilenir.
-              </Text>
-            </View>
-            {backgroundBusy ? (
-              <ActivityIndicator color={colors.primary} />
-            ) : (
-              <Switch
-                value={backgroundEnabled}
-                onValueChange={handleBackgroundChange}
-                trackColor={{ false: colors.surfaceHighlight, true: colors.primaryMuted }}
-                thumbColor={backgroundEnabled ? colors.primary : colors.textTertiary}
-              />
-            )}
-          </View>
-        )}
-
         {message ? (
           <Text selectable style={[styles.message, syncState === 'error' && styles.errorMessage]}>
-            {message}
+            {t(message)}
           </Text>
         ) : null}
 
         <View style={styles.dividerRow}>
           <View style={styles.divider} />
-          <Text style={styles.dividerText}>veya</Text>
+          <Text style={styles.dividerText}>{t("veya")}</Text>
           <View style={styles.divider} />
         </View>
 
@@ -228,18 +178,18 @@ export default function LocationScreen() {
           onPress={() => setManualVisible((visible) => !visible)}
           activeOpacity={0.75}
         >
-          <Text style={styles.secondaryButtonText}>Şehri Elle Seç</Text>
+          <Text style={styles.secondaryButtonText}>{t("Şehri Elle Seç")}</Text>
         </TouchableOpacity>
 
         {manualVisible && (
           <View style={styles.manualCard}>
-            <Text style={styles.fieldLabel}>ŞEHİR</Text>
+            <Text style={styles.fieldLabel}>{t("ŞEHİR")}</Text>
             <View style={styles.manualRow}>
               <TextInput
                 style={styles.input}
                 value={manualCity}
                 onChangeText={setManualCity}
-                placeholder="Örn. Bursa"
+                placeholder={t("Örn. Bursa")}
                 placeholderTextColor={colors.textTertiary}
                 autoCorrect={false}
                 returnKeyType="done"
@@ -250,30 +200,29 @@ export default function LocationScreen() {
                 onPress={handleManualCity}
                 disabled={manualCity.trim().length < 2 || syncState === 'loading'}
               >
-                <Text style={styles.saveCityText}>Kullan</Text>
+                <Text style={styles.saveCityText}>{t("Kullan")}</Text>
               </TouchableOpacity>
             </View>
           </View>
         )}
 
         <View style={styles.infoCard}>
-          <Text style={styles.infoTitle}>Kontrol sizde</Text>
+          <Text style={styles.infoTitle}>{t("Kontrol sizde")}</Text>
           <Text style={styles.infoText}>
-            Konum izni zorunlu değildir. İzin vermezseniz şehir seçebilir veya hava uyarlaması olmadan devam edebilirsiniz.
-          </Text>
+            {t("Konum izni zorunlu değildir. Şehir seçebilir veya hava bilgisi olmadan devam edebilirsiniz.")}</Text>
         </View>
 
         <TouchableOpacity
           style={[
             styles.continueButton,
-            (syncState === 'loading' || backgroundBusy) && styles.buttonDisabled,
+            (syncState === 'loading') && styles.buttonDisabled,
           ]}
           onPress={handleContinue}
-          disabled={syncState === 'loading' || backgroundBusy}
+          disabled={syncState === 'loading'}
           activeOpacity={0.8}
         >
           <Text style={styles.continueButtonText}>
-            {syncState === 'success' ? 'Devam Et' : 'Konum Olmadan Devam Et'}
+            {syncState === 'success' ? t("Devam Et") : t("Konum Olmadan Devam Et")}
           </Text>
         </TouchableOpacity>
       </ScrollView>

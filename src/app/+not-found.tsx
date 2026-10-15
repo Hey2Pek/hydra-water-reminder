@@ -1,3 +1,4 @@
+import { useTranslation } from "../i18n";
 import { Link } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors } from '../design-system/theme/colors';
@@ -5,16 +6,15 @@ import { spacing } from '../design-system/theme/spacing';
 import { typography } from '../design-system/theme/typography';
 
 export default function NotFoundScreen() {
+  const { t } = useTranslation();
   return (
     <View style={styles.container}>
       <Text style={styles.eyebrow}>404</Text>
-      <Text style={styles.title}>Bu sayfa bulunamadı.</Text>
+      <Text style={styles.title}>{t("Bu sayfa bulunamadı.")}</Text>
       <Text style={styles.description}>
-        Bağlantı geçersiz veya sayfa artık mevcut değil.
-      </Text>
+        {t("Bağlantı geçersiz veya sayfa artık mevcut değil.")}</Text>
       <Link href="/" style={styles.link}>
-        Ana sayfaya dön
-      </Link>
+        {t("Ana sayfaya dön")}</Link>
     </View>
   );
 }

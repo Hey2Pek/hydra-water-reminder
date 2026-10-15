@@ -2,7 +2,7 @@ export type ExerciseIntensity = 'light' | 'moderate' | 'vigorous' | 'very_vigoro
 export type ExerciseDistanceUnit = 'km' | 'm';
 export type ExerciseSweatLevel = 'low' | 'moderate' | 'heavy';
 
-export const EXERCISE_CALCULATION_VERSION = 3;
+export const EXERCISE_CALCULATION_VERSION = 4;
 
 export interface ExerciseHydrationInput {
   exerciseId: string;
@@ -124,12 +124,6 @@ const DEFAULT_INTENSITY_BY_EXERCISE: Record<string, ExerciseIntensity> = {
   other_exercise: 'moderate',
 };
 
-const SWEAT_FACTORS: Record<ExerciseSweatLevel, number> = {
-  low: 0.85,
-  moderate: 1,
-  heavy: 1.15,
-};
-
 const MAX_REASONABLE_SPEED_KMH: Partial<Record<string, number>> = {
   walking: 20,
   running: 45,
@@ -175,24 +169,9 @@ export function getExerciseDistanceError(input: Pick<
   return null;
 }
 
-export function calculateMorphologyFactor(
-  weightKg: number,
-  heightCm?: number | null
-): number {
-  if (
-    !Number.isFinite(weightKg)
-    || weightKg <= 0
-    || !heightCm
-    || !Number.isFinite(heightCm)
-    || heightCm < 120
-    || heightCm > 230
-  ) {
-    return 1;
-  }
-
-  const bodySurfaceAreaM2 = Math.sqrt((heightCm * weightKg) / 3600);
-  const surfaceAreaToMassCm2PerKg = (bodySurfaceAreaM2 * 10_000) / weightKg;
-  return round(clamp(250 / surfaceAreaToMassCm2PerKg, 0.9, 1.1), 3);
+/** Retired compatibility API: body shape is not a validated sweat multiplier. */
+export function calculateMorphologyFactor(_weightKg: number, _heightCm?: number | null): number {
+  return 1;
 }
 
 export function getIntensityLabel(intensity: ExerciseIntensity): string {
@@ -258,21 +237,14 @@ export function calculateExerciseHydration(
   const metValue = speedMet ?? activityIntensityMet[fallbackIntensity];
   const intensity = speedMet === null ? fallbackIntensity : intensityFromMet(metValue);
 
-  // MET enerji harcamasini temsil eder; bu donusum tuketici urunu icin temkinli
-  // bir tahmindir, dogrudan klinik terleme olcumu degildir.
-  const rateMlPerKgHour = round(clamp(2 + ((metValue - 3) * 2) / 3, 2, 8), 2);
-  const morphologyFactor = calculateMorphologyFactor(weightKg, heightCm);
-  const sweatFactor = SWEAT_FACTORS[input.sweatLevel ?? 'moderate'];
-  const uncappedMl = weightKg
-    * durationHours
-    * rateMlPerKgHour
-    * morphologyFactor
-    * sweatFactor;
-  const capMl = 800 * durationHours;
-  const cappedMl = Math.min(uncappedMl, capMl);
-  const waterCompensationMl = durationMinutes <= 0
-    ? 0
-    : Math.max(0, Math.round(cappedMl / 10) * 10);
+  // MET describes energy cost, not measured sweat. Keep pace/activity metadata;
+  // without personal calibration do not prescribe a numeric replacement debt.
+  const rateMlPerKgHour = 0;
+  const morphologyFactor = 1;
+  const sweatFactor = 1;
+  const uncappedMl = 0;
+  const capMl = 0;
+  const waterCompensationMl = 0;
   const paceSecondsPerKm = distanceKm && durationMinutes > 0
     ? (durationMinutes * 60) / distanceKm
     : null;
@@ -288,7 +260,7 @@ export function calculateExerciseHydration(
       ? Math.round(paceSecondsPerKm / 10)
       : null,
     isDistanceBased: speedMet !== null,
-    isCapped: uncappedMl > capMl,
+    isCapped: false,
     calculationVersion: EXERCISE_CALCULATION_VERSION,
     breakdown: {
       weightKg,

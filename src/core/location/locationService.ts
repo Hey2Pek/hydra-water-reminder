@@ -1,17 +1,11 @@
 import * as Location from 'expo-location';
 import {
-  createDailyExposurePlan,
-  distanceBetweenKm,
-  reviseExposurePlanForLocation,
-} from '../ai/weatherExposureEngine';
-import {
   fetchHourlyWeatherForCity,
   fetchHourlyWeatherForCoordinates,
   type HourlyWeatherForecast,
 } from '../weather/weatherService';
-import { getLogicalDate, useAppStore } from '../../store/useAppStore';
+import { useAppStore } from '../../store/useAppStore';
 
-const LOCATION_CHANGE_THRESHOLD_KM = 15;
 const LAST_KNOWN_MAX_AGE_MS = 30 * 60 * 1000;
 
 export type LocationSyncStatus = 'synced' | 'permission-denied' | 'services-disabled';
@@ -24,6 +18,15 @@ export interface LocationSyncResult {
   apparentTemperature?: number;
   goalChangeMl?: number;
   locationChanged?: boolean;
+}
+
+function assertLocationRequestActive(revision: number, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  if (revision !== useAppStore.getState().locationRevision) {
+    const error = new Error('Weather preference changed while request was in flight');
+    error.name = 'AbortError';
+    throw error;
+  }
 }
 
 function chooseCity(address?: Location.LocationGeocodedAddress): string | undefined {
@@ -64,53 +67,25 @@ export async function syncLocationObservation(args: {
   observedAt?: number;
   city?: string;
   mode?: 'automatic' | 'manual';
+  consentRevision?: number;
   signal?: AbortSignal;
   forecast?: HourlyWeatherForecast;
 }): Promise<LocationSyncResult> {
   const observedAt = args.observedAt ?? Date.now();
+  const consentRevision = args.consentRevision ?? useAppStore.getState().locationRevision;
+  assertLocationRequestActive(consentRevision, args.signal);
   const forecast = args.forecast ?? await fetchHourlyWeatherForCoordinates(
-      args.latitude,
-      args.longitude,
+      Math.round(args.latitude * 100) / 100,
+      Math.round(args.longitude * 100) / 100,
       args.signal
     );
-  const state = useAppStore.getState();
-  state.checkAndResetDay();
+  assertLocationRequestActive(consentRevision, args.signal);
+  useAppStore.getState().checkAndResetDay();
   const refreshedState = useAppStore.getState();
-  const date = getLogicalDate();
-  const previousPlan = refreshedState.weatherExposurePlan;
-  const previousLocation = refreshedState.lastLocation;
-  const distanceKm = previousLocation
-    ? distanceBetweenKm(previousLocation, args)
-    : Number.POSITIVE_INFINITY;
-  const isNewDay = previousPlan?.date !== date;
-  const locationChanged = !isNewDay
-    && previousLocation !== null
-    && distanceKm >= LOCATION_CHANGE_THRESHOLD_KM;
-  const locationName = args.city
-    || (locationChanged ? 'Yeni konum' : refreshedState.userProfile.city)
-    || 'Konum';
-
-  let plan;
-  if (isNewDay || !previousPlan) {
-    plan = createDailyExposurePlan({
-      date,
-      wakeUpTime: refreshedState.userProfile.wakeUpTime,
-      bedTime: refreshedState.userProfile.bedTime,
-      hourly: forecast.hourly,
-      locationName,
-      now: observedAt,
-    });
-  } else if (locationChanged) {
-    plan = reviseExposurePlanForLocation({
-      existing: previousPlan,
-      hourly: forecast.hourly,
-      locationName,
-      changedAt: observedAt,
-      wakeUpTime: refreshedState.userProfile.wakeUpTime,
-      bedTime: refreshedState.userProfile.bedTime,
-    });
-  }
-
+  // Foreground weather information only; no location-derived fluid debt.
+  const locationChanged = Boolean(refreshedState.lastLocation &&
+    (Math.abs(refreshedState.lastLocation.latitude - args.latitude) > 0.15 ||
+      Math.abs(refreshedState.lastLocation.longitude - args.longitude) > 0.15));
   if (args.mode) useAppStore.getState().setLocationMode(args.mode);
   useAppStore.getState().applyLocationWeather({
     location: {
@@ -120,10 +95,10 @@ export async function syncLocationObservation(args: {
       observedAt,
     },
     city: args.city,
+    weatherObservedAt: forecast.current.timestamp,
     temperature: forecast.current.temperature,
     humidity: forecast.current.humidity,
     apparentTemperature: forecast.current.apparentTemperature,
-    plan,
   });
 
   return {
@@ -132,7 +107,7 @@ export async function syncLocationObservation(args: {
     temperature: forecast.current.temperature,
     humidity: forecast.current.humidity,
     apparentTemperature: forecast.current.apparentTemperature,
-    goalChangeMl: plan?.revisionDeltaMl ?? 0,
+    goalChangeMl: 0,
     locationChanged,
   };
 }
@@ -140,6 +115,7 @@ export async function syncLocationObservation(args: {
 export async function requestAndSyncAutomaticLocation(
   signal?: AbortSignal
 ): Promise<LocationSyncResult> {
+  const consentRevision = useAppStore.getState().locationRevision;
   const servicesEnabled = await Location.hasServicesEnabledAsync();
   if (!servicesEnabled) return { status: 'services-disabled' };
 
@@ -147,7 +123,9 @@ export async function requestAndSyncAutomaticLocation(
   if (!permission.granted) permission = await Location.requestForegroundPermissionsAsync();
   if (!permission.granted) return { status: 'permission-denied' };
 
+  assertLocationRequestActive(consentRevision, signal);
   const position = await getBestCurrentPosition();
+  assertLocationRequestActive(consentRevision, signal);
   const city = await detectCity(position.coords.latitude, position.coords.longitude);
   return syncLocationObservation({
     latitude: position.coords.latitude,
@@ -156,6 +134,7 @@ export async function requestAndSyncAutomaticLocation(
     observedAt: position.timestamp,
     city,
     mode: 'automatic',
+    consentRevision,
     signal,
   });
 }
@@ -163,10 +142,13 @@ export async function requestAndSyncAutomaticLocation(
 export async function refreshAutomaticLocationIfAllowed(
   signal?: AbortSignal
 ): Promise<LocationSyncResult> {
+  const consentRevision = useAppStore.getState().locationRevision;
   const permission = await Location.getForegroundPermissionsAsync();
   if (!permission.granted) return { status: 'permission-denied' };
 
+  assertLocationRequestActive(consentRevision, signal);
   const position = await getBestCurrentPosition();
+  assertLocationRequestActive(consentRevision, signal);
   const city = await detectCity(position.coords.latitude, position.coords.longitude);
   return syncLocationObservation({
     latitude: position.coords.latitude,
@@ -175,6 +157,7 @@ export async function refreshAutomaticLocationIfAllowed(
     observedAt: position.timestamp,
     city,
     mode: 'automatic',
+    consentRevision,
     signal,
   });
 }
@@ -183,6 +166,7 @@ export async function syncManualCity(
   city: string,
   signal?: AbortSignal
 ): Promise<LocationSyncResult> {
+  const consentRevision = useAppStore.getState().locationRevision;
   const forecast = await fetchHourlyWeatherForCity(city, signal);
   return syncLocationObservation({
     latitude: forecast.latitude,
@@ -191,6 +175,7 @@ export async function syncManualCity(
     observedAt: Date.now(),
     city: forecast.locationName,
     mode: 'manual',
+    consentRevision,
     signal,
     forecast,
   });

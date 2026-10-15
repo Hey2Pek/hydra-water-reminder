@@ -1,16 +1,21 @@
+import { useTranslation } from "../../i18n";
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, PanResponder } from 'react-native';
 import { Lightbulb } from 'phosphor-react-native';
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
+import { useGlassScrollPadding } from '../../components/ui/liquid-glass';
 import { useAppStore } from '../../store/useAppStore';
+import { planProgress } from '../../core/fluid-plan';
 import { HydrationEngine } from '../../core/ai/hydrationEngine';
 
 const BAR_MAX_HEIGHT = 120;
 
 export default function AnalyticsScreen() {
-  const { history, consumed, dailyGoal, baseGoal, todayBeverageLogs, todayExerciseLogs } = useAppStore();
+  const glassBottomPadding = useGlassScrollPadding();
+  const { t } = useTranslation();
+  const { history, consumed, dailyGoal } = useAppStore();
 
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
@@ -49,7 +54,7 @@ export default function AnalyticsScreen() {
 
   // Weekly data starting from Monday
   const weekData = useMemo(() => {
-    const days = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+    const days = [t("Pzt"), t("Sal"), t("Çar"), t("Per"), t("Cum"), t("Cmt"), t("Paz")];
     const result = [];
 
     // Determine the base logical date for "today"
@@ -102,7 +107,7 @@ export default function AnalyticsScreen() {
     }
 
     return result;
-  }, [history, consumed, dailyGoal, weekOffset]);
+  }, [t, history, consumed, dailyGoal, weekOffset]);
 
   const consistencyScore = useMemo(() => {
     return HydrationEngine.calculateConsistencyScore(
@@ -116,7 +121,7 @@ export default function AnalyticsScreen() {
     const total = elapsedDays.reduce((sum, d) => sum + d.consumed, 0);
     const avg = elapsedDays.length > 0 ? Math.round(total / elapsedDays.length) : 0;
     const daysOnTarget = elapsedDays.filter(
-      (d) => d.consumed >= d.goal
+      (d) => d.goal > 0 && d.consumed >= d.goal
     ).length;
     return { total, avg, daysOnTarget, elapsedDays: elapsedDays.length };
   }, [weekData]);
@@ -126,7 +131,7 @@ export default function AnalyticsScreen() {
     const monday = new Date(weekData[0].dateStr);
     const sunday = new Date(weekData[6].dateStr);
     
-    const months = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+    const months = [t("Oca"), t("Şub"), t("Mar"), t("Nis"), t("May"), t("Haz"), t("Tem"), t("Ağu"), t("Eyl"), t("Eki"), t("Kas"), t("Ara")];
     
     const monDay = monday.getDate();
     const monMonth = months[monday.getMonth()];
@@ -138,7 +143,7 @@ export default function AnalyticsScreen() {
     } else {
       return `${monDay} ${monMonth} - ${sunDay} ${sunMonth}`;
     }
-  }, [weekData]);
+  }, [t, weekData]);
 
   const panResponder = useMemo(() => 
     PanResponder.create({
@@ -162,26 +167,28 @@ export default function AnalyticsScreen() {
   return (
     <ScrollView
       style={styles.scroll}
-      contentContainerStyle={styles.container}
+      contentContainerStyle={[styles.container, glassBottomPadding !== undefined && { paddingBottom: glassBottomPadding }]}
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.header}>
-        <Text style={styles.title}>Analiz</Text>
+        <Text style={styles.title}>{t("Analiz")}</Text>
+        <Text style={styles.scoreNote}>{t('Grafikler kaydedilen sıvı miktarını gösterir; gerçek hidrasyon durumunu ölçmez.')}</Text>
+        {history.some((record) => record.intakeVersion !== 1) && <Text style={styles.scoreNote}>{t('Önceki sürümden gelen günler yalnızca sade suyu içerir; geçmiş hedefler ve seriler korunur.')}</Text>}
       </View>
 
       {/* Consistency Score Card */}
       <View style={styles.scoreCard}>
-        <Text style={styles.scoreLabel}>DÜZEN SKORU</Text>
+        <Text style={styles.scoreLabel}>{t("DÜZEN SKORU")}</Text>
         <View style={styles.scoreRow}>
           <Text style={styles.scoreValue}>{consistencyScore}</Text>
           <Text style={styles.scoreMax}>/ 100</Text>
         </View>
         <Text style={styles.scoreNote}>
           {consistencyScore >= 80
-            ? 'Mükemmel düzenlilik. Vücudunuz size teşekkür ediyor.'
+            ? t("Hedef kayıtlarınız oldukça düzenli.")
             : consistencyScore >= 50
-            ? 'Güzel ilerleme. Biraz daha düzenlilik fark yaratacaktır.'
-            : 'Birlikte daha iyi bir uyum yakalayabiliriz.'}
+            ? t("Güzel ilerleme. Biraz daha düzenlilik fark yaratacaktır.")
+            : t("Birlikte daha iyi bir uyum yakalayabiliriz.")}
         </Text>
 
         {/* Score bar */}
@@ -203,7 +210,7 @@ export default function AnalyticsScreen() {
         <View style={styles.chartHeader}>
           <View>
             <Text style={styles.sectionLabel}>
-              {weekOffset === 0 ? 'BU HAFTA' : weekOffset === -1 ? 'GEÇEN HAFTA' : `${Math.abs(weekOffset)} HAFTA ÖNCE`}
+              {weekOffset === 0 ? t("BU HAFTA") : weekOffset === -1 ? t("GEÇEN HAFTA") : t("{0} HAFTA ÖNCE", { 0: Math.abs(weekOffset) })}
             </Text>
             <Text style={styles.dateRangeText}>{dateRangeString}</Text>
           </View>
@@ -217,10 +224,10 @@ export default function AnalyticsScreen() {
               const barHeight = day.isFuture
                 ? 0
                 : Math.min(
-                    Math.max((day.consumed / day.goal) * BAR_MAX_HEIGHT, 4),
+                    Math.max(planProgress(day.consumed, day.goal) / 100 * BAR_MAX_HEIGHT, 4),
                     BAR_MAX_HEIGHT
                   );
-              const hitGoal = day.consumed >= day.goal;
+              const hitGoal = day.goal > 0 && day.consumed >= day.goal;
 
               return (
                 <Pressable 
@@ -258,7 +265,7 @@ export default function AnalyticsScreen() {
                   day.isToday && styles.barLabelToday,
                 ]}
               >
-                {day.day}
+                {t(day.day)}
               </Text>
             ))}
           </View>
@@ -271,17 +278,17 @@ export default function AnalyticsScreen() {
           <Text style={styles.statValue}>
             {(weeklyStats.total / 1000).toFixed(1)}L
           </Text>
-          <Text style={styles.statLabel}>Bu haftaki toplam</Text>
+          <Text style={styles.statLabel}>{t("Bu haftaki toplam")}</Text>
         </View>
         <View style={styles.statCard}>
           <Text style={styles.statValue}>{weeklyStats.avg} ml</Text>
-          <Text style={styles.statLabel}>Günlük ortalama</Text>
+          <Text style={styles.statLabel}>{t("Günlük ortalama")}</Text>
         </View>
         <View style={styles.statCard}>
           <Text style={styles.statValue}>
             {weeklyStats.daysOnTarget}/{weeklyStats.elapsedDays}
           </Text>
-          <Text style={styles.statLabel}>Hedefe ulaşılan gün</Text>
+          <Text style={styles.statLabel}>{t("Hedefe ulaşılan gün")}</Text>
         </View>
       </View>
 
@@ -289,41 +296,16 @@ export default function AnalyticsScreen() {
       <View style={styles.tipCard}>
         <View style={styles.tipHeader}>
           <Lightbulb size={32} color={colors.secondary} weight="fill" />
-          <Text style={styles.tipTitle}>Öneri</Text>
+          <Text style={styles.tipTitle}>{t("Öneri")}</Text>
         </View>
         <Text style={styles.tipText}>
           {weeklyStats.avg >= dailyGoal
-            ? 'Ortalama su tüketiminiz oldukça sağlıklı. Optimal hidrasyon için bu düzeni korumaya devam edin.'
-            : 'Uyandıktan hemen sonra bir bardak su içmeyi deneyin — bu metabolizmanızı hızlandırmaya yardımcı olur.'}
+            ? t("Kayıtlı hedefinize ulaştınız. Daha fazla içmek için kendinizi zorlamayın; kişisel ihtiyaçlar değişebilir.")
+            : t("İçeceklerinizi gün içine yayın. Eksik kayıtlar gerçek sıvı açığı anlamına gelmez.")}
         </Text>
       </View>
 
-      {/* Today's Dynamic Goal Breakdown */}
-      {(todayBeverageLogs.length > 0 || todayExerciseLogs.length > 0) && (
-        <View style={styles.breakdownCard}>
-          <Text style={styles.breakdownTitle}>📊 BUGÜNKÜ HEDEF DETAYI</Text>
-          <View style={styles.breakdownRow}>
-            <Text style={styles.breakdownLabel}>Baz Hedef</Text>
-            <Text style={styles.breakdownValue}>{baseGoal} ml</Text>
-          </View>
-          {todayBeverageLogs.map((log) => (
-            <View key={log.id} style={styles.breakdownRow}>
-              <Text style={styles.breakdownLabel}>{log.emoji} {log.beverageName}{log.quantity > 1 ? ` ×${log.quantity}` : ''}</Text>
-              <Text style={styles.breakdownValuePositive}>+{log.waterCompensation} ml</Text>
-            </View>
-          ))}
-          {todayExerciseLogs.map((log) => (
-            <View key={log.id} style={styles.breakdownRow}>
-              <Text style={styles.breakdownLabel}>{log.emoji} {log.exerciseName} ({log.durationMinutes}dk)</Text>
-              <Text style={styles.breakdownValuePositive}>+{log.waterCompensation} ml</Text>
-            </View>
-          ))}
-          <View style={[styles.breakdownRow, styles.breakdownTotal]}>
-            <Text style={styles.breakdownLabelBold}>Toplam Hedef</Text>
-            <Text style={styles.breakdownValueBold}>{dailyGoal} ml</Text>
-          </View>
-        </View>
-      )}
+      <Text selectable style={styles.scoreNote}>{t('Plan yüzdesi ve seri yalnızca kayıtları gösterir; sağlıklı içecek seçimi veya gerçek hidrasyon göstergesi değildir.')}</Text>
     </ScrollView>
   );
 }

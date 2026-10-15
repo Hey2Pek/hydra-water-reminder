@@ -45,3 +45,40 @@ example
 # archives
 *.zip
 *.tar.gz
+
+# Private environment and signing material (keep outside Git and EAS archives)
+.env
+.env.*
+!.env.example
+!.env.template
+credentials.json
+credentials/
+secrets/
+*service-account*.json
+*service_account*.json
+*.keystore
+*.pfx
+*.p7b
+*.p7s
+*.provisionprofile
+*.ipa
+*.apk
+*.aab
+*.xcarchive/
+
+# Local data, diagnostics and generated reports
+*.log
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.db
+*.db-*
+coverage/
+test-results/
+artifacts/
+
+# Personal editor and agent configuration
+.agents/
+.codex/
+.claude/
+.vscode/

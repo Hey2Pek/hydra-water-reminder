@@ -1,3 +1,4 @@
+import { useTranslation } from "../../i18n";
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -23,11 +24,12 @@ const features = [
   {
     icon: '🧠',
     title: 'Dinamik Hedef Motoru',
-    desc: 'Profil, hava, içecek ve egzersiz kayıtlarınıza göre hedefinizi günceller',
+    desc: 'Profil, hava ve egzersize göre hedef tahmini; içeceklerle tüketim takibi',
   },
 ];
 
 export default function PermissionsScreen() {
+  const { t } = useTranslation();
   const router = useRouter();
   const setOnboarded = useAppStore((s) => s.setOnboarded);
   const setNotificationsEnabled = useAppStore((s) => s.setNotificationsEnabled);
@@ -67,19 +69,17 @@ export default function PermissionsScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.content}>
-        <Text style={styles.title}>Hedefinizde kalın</Text>
+        <Text style={styles.title}>{t("Hedefinizde kalın")}</Text>
         <Text style={styles.subtitle}>
-          Yapay zeka destekli akıllı hatırlatıcıları almak için bildirimleri etkinleştirin.
-          Asla spam atmayız — sadece gerçekten önemli anlarda ulaşırız.
-        </Text>
+          {t("Seçtiğiniz saatlerde su hatırlatıcıları almak için bildirimleri açabilirsiniz. İsteğe bağlıdır; sıklığı ayarlardan değiştirebilir veya tamamen kapatabilirsiniz.")}</Text>
 
         <View style={styles.featuresList}>
           {features.map((f, i) => (
             <View key={i} style={styles.featureRow}>
               <Text style={styles.featureIcon}>{f.icon}</Text>
               <View style={styles.featureText}>
-                <Text style={styles.featureTitle}>{f.title}</Text>
-                <Text style={styles.featureDesc}>{f.desc}</Text>
+                <Text style={styles.featureTitle}>{t(f.title)}</Text>
+                <Text style={styles.featureDesc}>{t(f.desc)}</Text>
               </View>
             </View>
           ))}
@@ -92,11 +92,11 @@ export default function PermissionsScreen() {
           onPress={handleEnable}
           activeOpacity={0.8}
         >
-          <Text style={styles.buttonText}>Bildirimleri Etkinleştir</Text>
+          <Text style={styles.buttonText}>{t("Bildirimleri Etkinleştir")}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity onPress={handleSkip} activeOpacity={0.7}>
-          <Text style={styles.skipText}>Belki daha sonra</Text>
+          <Text style={styles.skipText}>{t("Belki daha sonra")}</Text>
         </TouchableOpacity>
       </View>
     </View>

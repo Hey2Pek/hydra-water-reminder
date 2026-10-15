@@ -108,7 +108,7 @@ export async function fetchHourlyWeatherForCoordinates(
   longitude: number,
   signal?: AbortSignal
 ): Promise<HourlyWeatherForecast> {
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
     throw new WeatherServiceError('Geçersiz konum koordinatları.', 'invalid-response');
   }
 
@@ -116,8 +116,7 @@ export async function fetchHourlyWeatherForCoordinates(
     `latitude=${latitude.toFixed(4)}`,
     `longitude=${longitude.toFixed(4)}`,
     'current=temperature_2m,relative_humidity_2m,apparent_temperature',
-    'hourly=temperature_2m,relative_humidity_2m,apparent_temperature',
-    'forecast_days=2',
+    'forecast_days=1',
     'timeformat=unixtime',
     'timezone=auto',
   ].join('&');
@@ -128,8 +127,10 @@ export async function fetchHourlyWeatherForCoordinates(
   const currentHumidity = current?.relative_humidity_2m;
   const currentApparent = current?.apparent_temperature;
   if (
-    !Number.isFinite(currentTemperature)
+    !Number.isFinite(current?.time)
+    || !Number.isFinite(currentTemperature)
     || !Number.isFinite(currentHumidity)
+    || (currentHumidity as number) < 0 || (currentHumidity as number) > 100
     || !Number.isFinite(currentApparent)
   ) {
     throw new WeatherServiceError('Hava yanıtında güncel değerler eksik.', 'invalid-response');
@@ -147,7 +148,8 @@ export async function fetchHourlyWeatherForCoordinates(
     const humidity = humidities[index];
     const apparentTemperature = apparentTemperatures[index];
     if (
-      !Number.isFinite(timestamp)
+      humidity < 0 || humidity > 100
+      || !Number.isFinite(timestamp)
       || !Number.isFinite(temperature)
       || !Number.isFinite(humidity)
       || !Number.isFinite(apparentTemperature)
@@ -161,13 +163,9 @@ export async function fetchHourlyWeatherForCoordinates(
     });
   }
 
-  if (hourly.length === 0) {
-    throw new WeatherServiceError('Saatlik hava tahmini alınamadı.', 'invalid-response');
-  }
-
   return {
     current: {
-      timestamp: Number.isFinite(current?.time) ? (current?.time as number) * 1000 : Date.now(),
+      timestamp: (current?.time as number) * 1000,
       temperature: Math.round(currentTemperature as number),
       humidity: Math.round(currentHumidity as number),
       apparentTemperature: Math.round(currentApparent as number),

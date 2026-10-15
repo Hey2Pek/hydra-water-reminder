@@ -1,298 +1,152 @@
+import { t } from '../../i18n';
 import { Platform } from 'react-native';
 import * as NotificationsModule from 'expo-notifications';
 import { useAppStore } from '../../store/useAppStore';
+import { getLogicalDate } from '../logical-date';
+import { createReminderPlan, goalMetToday, MAX_PENDING_REMINDERS, ownsReminder, remindersEnabled } from './reminder-plan';
 
 let Notifications: typeof NotificationsModule | null = null;
-
 if (Platform.OS !== 'web') {
   try {
     Notifications = NotificationsModule;
-    // Configure how notifications are handled when the app is in the foreground
     Notifications.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowAlert: true,
-        shouldPlaySound: true,
-        shouldSetBadge: false,
-        shouldShowBanner: true,
-        shouldShowList: true,
-      }),
+      handleNotification: async (notification) => {
+        const state = useAppStore.getState();
+        const reminder = ownsReminder(notification.request);
+        const date = notification.request.content.data?.logicalDate;
+        const show = !reminder || (remindersEnabled(state) && !goalMetToday(state) &&
+          (!date || date === getLogicalDate()));
+        return { shouldPlaySound: show, shouldSetBadge: false, shouldShowBanner: show, shouldShowList: show };
+      },
     });
   } catch (error) {
-    console.warn('[NotificationManager] Failed to load expo-notifications:', error);
+    console.warn('[NotificationManager] Native notification setup failed:', error);
   }
 }
 
 export class NotificationManager {
   static CHANNEL_ID = 'hydration-reminders';
   private static listenerSetup = false;
+  private static reminderQueue: Promise<void> = Promise.resolve();
+  private static revision = 0;
 
-  /**
-   * Unique prefix for daily reminder notification identifiers.
-   * Each scheduled notification gets an ID like "hydra-daily-07", "hydra-daily-08", etc.
-   */
-  private static REMINDER_ID_PREFIX = 'hydra-daily-';
-
-  /**
-   * Initializes the notification channel on Android.
-   */
-  static async init() {
-    if (!Notifications) {
-      console.log('[NotificationManager] Native notifications are unavailable on this platform.');
-      return;
-    }
-
+  static async init(): Promise<void> {
+    if (!Notifications) return;
     if (Platform.OS === 'android') {
       try {
         await Notifications.setNotificationChannelAsync(this.CHANNEL_ID, {
-          name: 'Su İçme Hatırlatıcıları',
-          description: 'Akıllı hidrasyon planı hatırlatıcıları',
-          importance: Notifications.AndroidImportance.MAX,
-          vibrationPattern: [0, 250, 250, 250],
-          lightColor: '#A8C7FA',
-          sound: 'default',
+          name: t('Su İçme Hatırlatıcıları'), description: t('Akıllı hidrasyon planı hatırlatıcıları'),
+          importance: Notifications.AndroidImportance.DEFAULT,
+          vibrationPattern: [0, 250, 250, 250], lightColor: '#A8C7FA',
+          // No bundled sound filename: use the system default.
         });
-        console.log('[NotificationManager] Channel initialized successfully.');
-      } catch (error) {
-        console.warn('[NotificationManager] Failed to create Android notification channel:', error);
-      }
+      } catch (error) { console.warn('[NotificationManager] Channel setup failed:', error); }
     }
-
-    // Setup notification response listener (logging only)
-    this.setupNotificationListeners();
-  }
-
-  /**
-   * Sets up listeners for foreground notifications and user taps.
-   * No rescheduling needed — daily triggers repeat automatically.
-   */
-  static setupNotificationListeners() {
-    if (this.listenerSetup || !Notifications) return;
-    this.listenerSetup = true;
-
-    // When a notification is received while app is in foreground — just log
-    Notifications.addNotificationReceivedListener(() => {
-      console.log('[NotificationManager] Notification received in foreground.');
-    });
-
-    // When user taps on a notification — just log (no reschedule needed with daily triggers)
-    Notifications.addNotificationResponseReceivedListener(() => {
-      console.log('[NotificationManager] User tapped notification.');
-    });
-  }
-
-  /**
-   * Requests permission to show notifications from the user.
-   */
-  static async requestPermissions(): Promise<boolean> {
-    if (!Notifications) {
-      return false;
-    }
-
-    try {
-      let permissions = await Notifications.getPermissionsAsync();
-      if (!this.isPermissionGranted(permissions.status, permissions.ios?.status)) {
-        permissions = await Notifications.requestPermissionsAsync();
-      }
-      return this.isPermissionGranted(permissions.status, permissions.ios?.status);
-    } catch (error) {
-      console.error('[NotificationManager] Error requesting permissions:', error);
-      return false;
-    }
-  }
-
-  /**
-   * Checks if permission to show notifications is already granted.
-   */
-  static async checkPermissions(): Promise<boolean> {
-    if (!Notifications) {
-      return false;
-    }
-
-    try {
-      const permissions = await Notifications.getPermissionsAsync();
-      return this.isPermissionGranted(permissions.status, permissions.ios?.status);
-    } catch (error) {
-      console.error('[NotificationManager] Error checking permissions:', error);
-      return false;
+    if (!this.listenerSetup) {
+      this.listenerSetup = true;
+      Notifications.addNotificationReceivedListener(() => { this.scheduleDailyReminders(); });
+      Notifications.addNotificationResponseReceivedListener(() => { this.scheduleDailyReminders(); });
     }
   }
 
   private static isPermissionGranted(status: string, iosStatus?: number): boolean {
-    if (status === 'granted') return true;
-    if (!Notifications || iosStatus === undefined) return false;
-
-    return [
-      Notifications.IosAuthorizationStatus?.AUTHORIZED,
-      Notifications.IosAuthorizationStatus?.PROVISIONAL,
-      Notifications.IosAuthorizationStatus?.EPHEMERAL,
-    ].includes(iosStatus);
-  }
-
-  /**
-   * Cancels all scheduled notifications.
-   */
-  static async cancelAll() {
-    if (!Notifications) {
-      console.log('[NotificationManager] Notifications disabled (Expo Go).');
-      return;
+    // iOS's granular authorization is authoritative when supplied.
+    if (Platform.OS === 'ios' && iosStatus !== undefined && Notifications) {
+      return [Notifications.IosAuthorizationStatus.AUTHORIZED, Notifications.IosAuthorizationStatus.PROVISIONAL,
+        Notifications.IosAuthorizationStatus.EPHEMERAL].includes(iosStatus);
     }
+    return status === 'granted';
+  }
+  static async requestPermissions(): Promise<boolean> {
+    if (!Notifications) return false;
     try {
-      await Notifications.cancelAllScheduledNotificationsAsync();
-      console.log('[NotificationManager] All scheduled notifications cancelled.');
-    } catch (error) {
-      console.warn('[NotificationManager] Failed to cancel notifications:', error);
-    }
+      let result = await Notifications.getPermissionsAsync();
+      if (!this.isPermissionGranted(result.status, result.ios?.status)) result = await Notifications.requestPermissionsAsync();
+      return this.isPermissionGranted(result.status, result.ios?.status);
+    } catch (error) { console.warn('[NotificationManager] Permission request failed:', error); return false; }
   }
-
-  /**
-   * Helper: Parse "HH:mm" string into { hour, minute }.
-   */
-  private static parseTime(timeStr: string): { hour: number; minute: number } {
-    const [h, m] = timeStr.split(':').map(Number);
-    return { hour: h, minute: m || 0 };
-  }
-
-  /**
-   * Helper: Check if a given hour falls within wake-sleep range,
-   * correctly handling overnight schedules (e.g., wake=22, sleep=06).
-   */
-  private static isHourInWakeRange(hour: number, wakeHour: number, sleepHour: number): boolean {
-    if (sleepHour > wakeHour) {
-      // Normal schedule: wake 07, sleep 23
-      return hour >= wakeHour && hour < sleepHour;
-    } else {
-      // Overnight schedule: wake 22, sleep 06
-      return hour >= wakeHour || hour < sleepHour;
-    }
-  }
-
-  /**
-   * Schedules recurring daily hydration reminders using `type: 'daily'` triggers.
-   *
-   * KEY DESIGN:
-   * - Uses `type: 'daily'` triggers which fire every day at the specified hour:minute.
-   * - Once scheduled, these notifications repeat FOREVER — even if the app is killed.
-   * - No need to reschedule on every water intake or day change.
-   * - Only needs to be called when wake/sleep times change, notifications are toggled,
-   *   or focus mode is toggled.
-   *
-   * Strategy:
-   * - Cancel all existing scheduled notifications
-   * - For each hour in the user's wake→sleep window, schedule a daily recurring notification
-   * - Each notification gets a deterministic identifier (e.g., "hydra-daily-07")
-   * - iOS supports up to 64 pending local notifications — hourly for 16-18h ≈ well within limit
-   */
-  static async scheduleDailyReminders() {
+  static async checkPermissions(): Promise<boolean> {
+    if (!Notifications) return false;
     try {
-      if (!Notifications) {
-        console.log('[NotificationManager] Simulated notification scheduling (disabled in Expo Go).');
-        return;
-      }
+      const result = await Notifications.getPermissionsAsync();
+      return this.isPermissionGranted(result.status, result.ios?.status);
+    } catch (error) { console.warn('[NotificationManager] Permission check failed:', error); return false; }
+  }
 
-      // 1. Cancel any existing queued notifications to avoid duplicates
-      await Notifications.cancelAllScheduledNotificationsAsync();
+  /** Serialized with replacements, so a pending schedule cannot undo a cancellation. */
+  static cancelAll(): Promise<void> {
+    const revision = ++this.revision;
+    this.reminderQueue = this.reminderQueue.catch(() => {}).then(async () => {
+      if (!Notifications || revision !== this.revision) return;
+      try {
+        const requests = await Notifications.getAllScheduledNotificationsAsync();
+        for (const request of requests.filter(ownsReminder)) await Notifications.cancelScheduledNotificationAsync(request.identifier);
+        await this.dismissPresentedReminders();
+      } catch (error) { console.warn('[NotificationManager] Cancellation failed:', error); }
+    });
+    return this.reminderQueue;
+  }
 
-      // 2. Fetch current app state
+  /** Refill a bounded, date-specific queue; never freeze daily intake in a repeating payload. */
+  static scheduleDailyReminders(): Promise<void> {
+    const revision = ++this.revision;
+    this.reminderQueue = this.reminderQueue.catch(() => {}).then(() => this.replaceReminders(revision));
+    return this.reminderQueue;
+  }
+
+  private static async dismissPresentedReminders() {
+    if (!Notifications) return;
+    const presented = await Notifications.getPresentedNotificationsAsync();
+    for (const notification of presented) {
+      if (ownsReminder(notification.request)) await Notifications.dismissNotificationAsync(notification.request.identifier);
+    }
+  }
+
+  private static async replaceReminders(revision: number): Promise<void> {
+    if (!Notifications || revision !== this.revision) return;
+    try {
+      const requests = await Notifications.getAllScheduledNotificationsAsync();
+      if (revision !== this.revision) return;
       const state = useAppStore.getState();
-
-      // If notifications are disabled, Focus Mode is enabled, or user is not onboarded, suspend reminders
-      if (!state.notificationsEnabled || state.focusModeEnabled || !state.isOnboarded) {
-        console.log('[NotificationManager] Reminders suspended (notifications disabled, Focus Mode active, or Onboarding incomplete).');
-        return;
+      const allowed = remindersEnabled(state) && await this.checkPermissions();
+      if (revision !== this.revision) return;
+      if (!allowed || goalMetToday(useAppStore.getState())) await this.dismissPresentedReminders();
+      // Leave other features' requests intact and respect iOS's app-wide pending limit.
+      const capacity = MAX_PENDING_REMINDERS - requests.filter((request) => !ownsReminder(request)).length;
+      const plan = allowed ? createReminderPlan(useAppStore.getState(), new Date(), capacity) : [];
+      const desired = new Map(plan.map((reminder) => [reminder.identifier, reminder]));
+      const retained = new Set<string>();
+      // Keep unchanged native requests: adding a sip should not rebuild 64 alarms.
+      for (const request of requests.filter(ownsReminder)) {
+        if (revision !== this.revision) return;
+        const reminder = desired.get(request.identifier);
+        if (reminder && request.content.data?.planVersion === 2 &&
+          request.content.data?.logicalDate === reminder.logicalDate &&
+          request.content.title === t('Su İçme Hatırlatması 💧') && request.content.body === t(reminder.message)) {
+          retained.add(request.identifier);
+        } else await Notifications.cancelScheduledNotificationAsync(request.identifier);
       }
-
-      const { userProfile } = state;
-      if (!userProfile.wakeUpTime || !userProfile.bedTime) return;
-
-      const wake = this.parseTime(userProfile.wakeUpTime);
-      const sleep = this.parseTime(userProfile.bedTime || '23:00');
-
-      const messages = [
-        'Vücudunuzun suya ihtiyacı var, küçük bir yudum almayı unutma.',
-        'Bir bardak su için, vücudunuz teşekkür edecek. 💧',
-        'Hidrasyon hedefinize ulaşmak için su içmeye devam edin.',
-        'Su molası zamanı! Kendinize iyi bakın. 🌊',
-        'Günün temposunu kaybetmeyin — bir yudum su alın.',
-        'Sağlıklı kalmanın en basit yolu: su içmek.',
-        'Hedefinize az kaldı, bir bardak daha su için!',
-        'Unutmayın: düzenli su içmek enerji seviyenizi yükseltir.',
-      ];
-
-      let intervalMinutes = 60;
-      switch (state.notificationFrequency) {
-        case 'high': intervalMinutes = 30; break;
-        case 'normal': intervalMinutes = 60; break;
-        case 'low': intervalMinutes = 120; break;
-        case 'custom':
-          intervalMinutes = Math.max(15, Math.round((state.customNotificationInterval || 1.5) * 60));
-          break;
+      let scheduled = 0;
+      for (const reminder of plan) {
+        if (revision !== this.revision) return;
+        if (retained.has(reminder.identifier)) continue;
+        await Notifications.scheduleNotificationAsync({
+          identifier: reminder.identifier,
+          content: {
+            title: t('Su İçme Hatırlatması 💧'), body: t(reminder.message), sound: true,
+            data: { type: 'reminder', logicalDate: reminder.logicalDate, planVersion: 2 },
+          },
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DATE, date: reminder.date,
+            ...(Platform.OS === 'android' ? { channelId: this.CHANNEL_ID } : {}),
+          },
+        });
+        scheduled++;
       }
-
-      let wakeMinTotal = wake.hour * 60 + wake.minute;
-      let sleepMinTotal = sleep.hour * 60 + sleep.minute;
-      // Handle overnight active ranges
-      if (sleepMinTotal < wakeMinTotal) {
-         sleepMinTotal += 24 * 60;
-      }
-
-      // Avoid late reminders that can encourage drinking immediately before sleep.
-      const reminderEndMinutes = Math.max(
-        wakeMinTotal + intervalMinutes,
-        sleepMinTotal - 120
-      );
-
-      let scheduledCount = 0;
-
-      for (let m = wakeMinTotal; m < reminderEndMinutes; m += intervalMinutes) {
-        const d_hour = Math.floor(m / 60) % 24;
-        const d_min = m % 60;
-
-        const message = messages[scheduledCount % messages.length];
-        const isMorning = m === wakeMinTotal;
-        const identifier = `${this.REMINDER_ID_PREFIX}${String(d_hour).padStart(2, '0')}-${String(d_min).padStart(2, '0')}`;
-
-        try {
-          await Notifications.scheduleNotificationAsync({
-            identifier,
-            content: {
-              title: isMorning ? 'Günaydın! Güne su ile başlayın 💧' : 'Su İçme Hatırlatması 💧',
-              body: isMorning
-                ? 'Uyku boyunca vücudunuz su kaybetti. Bir bardak su için!'
-                : message,
-              sound: true,
-              ...(Platform.OS === 'android' && {
-                priority: Notifications.AndroidNotificationPriority?.MAX,
-                vibrate: [0, 250, 250, 250],
-              }),
-              data: { type: 'reminder', hour: d_hour, minute: d_min },
-            },
-            trigger: {
-              type: Notifications.SchedulableTriggerInputTypes.DAILY,
-              hour: d_hour,
-              minute: d_min,
-              ...(Platform.OS === 'android' && {
-                channelId: this.CHANNEL_ID,
-              }),
-            } as any,
-          });
-          scheduledCount++;
-          console.log(`[NotificationManager] Daily ${String(d_hour).padStart(2, '0')}:${String(d_min).padStart(2, '0')} → scheduled (id: ${identifier})`);
-        } catch (err) {
-          console.warn(`[NotificationManager] Failed to schedule daily ${String(d_hour).padStart(2, '0')}:${String(d_min).padStart(2, '0')}:`, err);
-        }
-      }
-
-      console.log(`[NotificationManager] Total scheduled: ${scheduledCount} recurring daily notifications.`);
-    } catch (error) {
-      console.error('[NotificationManager] Failed to schedule daily reminders:', error);
-    }
+      console.log(`[NotificationManager] Reminders: ${retained.size} retained, ${scheduled} scheduled.`);
+    } catch (error) { console.warn('[NotificationManager] Reminder replacement failed:', error); }
   }
 
-  /**
-   * @deprecated Use scheduleDailyReminders() instead.
-   * Kept for backwards compatibility during migration.
-   */
-  static async scheduleNextReminder() {
-    return this.scheduleDailyReminders();
-  }
+  /** @deprecated Use scheduleDailyReminders(). */
+  static async scheduleNextReminder() { return this.scheduleDailyReminders(); }
 }

@@ -1,15 +1,22 @@
+import { useTranslation, getLocale } from "../../i18n";
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
   ScrollView, Dimensions, Modal, TextInput,
-  KeyboardAvoidingView, Platform, Keyboard,
+  KeyboardAvoidingView, Platform, Keyboard, AppState,
   TouchableWithoutFeedback, Animated, PanResponder,
 } from 'react-native';
 import { LiquidProgress } from '../../components/ui/LiquidProgress';
+import { DrinkInsights } from '../../components/DrinkInsights';
+import { planProgress } from '../../core/fluid-plan';
+import { weatherAdvice, WEATHER_ADVICE_TEXT } from '../../core/weather/weather-advice';
+import { BeverageEntry } from '../../components/BeverageEntry';
+import { creditedBeverageMl, summarizeBeverages, parseDrinkAmount } from '../../core/fluid-intake';
 import { Drop } from 'phosphor-react-native';
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
+import { AdaptiveGlassSurface, useLiquidGlass, useGlassScrollPadding } from '../../components/ui/liquid-glass';
 import { useAppStore } from '../../store/useAppStore';
 import { HydrationEngine } from '../../core/ai/hydrationEngine';
 import {
@@ -46,10 +53,13 @@ const formatPace = (totalSeconds: number, suffix: string): string => {
 };
 
 export default function DashboardScreen() {
+  const glass = useLiquidGlass();
+  const glassBottomPadding = useGlassScrollPadding();
+  const { t } = useTranslation();
   const {
-    dailyGoal, baseGoal, consumed, addWater, todayLogs,
+    dailyGoal, planVersion, waterHabitGoalMl, consumed, addWater, todayLogs,
     userProfile, weatherTemp, weatherHumidity, weatherApparentTemp,
-    weatherAdjustmentMl, lastWeatherGoalChangeMl, lastWeatherGoalChangeReason, customCups,
+    weatherUpdatedAt, locationMode, customCups,
     todayBeverageLogs, todayExerciseLogs,
     addBeverage, addExercise,
     showQuickAddModal, setShowQuickAddModal,
@@ -119,23 +129,24 @@ export default function DashboardScreen() {
     }
   }, [panY, showQuickAddModal]);
 
-  // Track current hour for greeting updates
-  const [currentHourState, setCurrentHourState] = useState(new Date().getHours());
+  // The plan depends on the current minute, not just intake/profile changes.
+  const [currentTime, setCurrentTime] = useState(() => Date.now());
+  const currentHourState = new Date(currentTime).getHours();
 
-  const percentage = Math.min((consumed / dailyGoal) * 100, 100);
+  const percentage = planProgress(consumed, dailyGoal);
   const remaining = Math.max(dailyGoal - consumed, 0);
-  const weatherImpact = weatherAdjustmentMl;
+  const advice = weatherAdvice(weatherTemp, weatherHumidity, weatherApparentTemp, weatherUpdatedAt, currentTime);
   const parsedExerciseDistance = parseDecimalInput(exerciseDistance);
   const exerciseDistanceError = useMemo(() => {
     if (!selectedExercise || !exerciseDistance.trim()) return null;
-    if (parsedExerciseDistance === null) return 'Geçerli bir mesafe girin.';
+    if (parsedExerciseDistance === null) return t("Geçerli bir mesafe girin.");
     return getExerciseDistanceError({
       exerciseId: selectedExercise.id,
       durationMinutes: exerciseDuration,
       distance: parsedExerciseDistance,
       distanceUnit: selectedExercise.distanceUnit,
     });
-  }, [exerciseDistance, exerciseDuration, parsedExerciseDistance, selectedExercise]);
+  }, [t, exerciseDistance, exerciseDuration, parsedExerciseDistance, selectedExercise]);
   const exerciseEstimate = useMemo(() => {
     if (!selectedExercise) return null;
     return calculateExerciseHydration({
@@ -148,16 +159,10 @@ export default function DashboardScreen() {
       distanceUnit: selectedExercise.distanceUnit,
       manualIntensity: exerciseIntensity,
     });
-  }, [
-    exerciseDistanceError,
-    exerciseDuration,
-    exerciseIntensity,
-    parsedExerciseDistance,
-    selectedExercise,
-    userProfile.height,
-    userProfile.sweatLevel,
-    userProfile.weight,
-  ]);
+  }, [exerciseDistanceError, exerciseDuration, exerciseIntensity, parsedExerciseDistance, selectedExercise, userProfile.height, userProfile.sweatLevel, userProfile.weight]);
+
+  const beverageIntake = summarizeBeverages(todayBeverageLogs);
+  const plainWaterMl = Math.max(0, consumed - beverageIntake.creditedMl);
 
   // ─── Goal change notification ─────────────────────
   useEffect(() => {
@@ -165,7 +170,7 @@ export default function DashboardScreen() {
     if (prevGoal !== dailyGoal && prevGoal > 0) {
       const diff = dailyGoal - prevGoal;
       const sign = diff > 0 ? '+' : '';
-      setGoalChangeText(`Hedef: ${prevGoal} → ${dailyGoal} ml (${sign}${diff})`);
+      setGoalChangeText(t("Hedef: {0} → {1} ml ({2}{3})", { 0: prevGoal, 1: dailyGoal, 2: sign, 3: diff }));
       Animated.sequence([
         Animated.timing(goalChangeOpacity, {
           toValue: 1,
@@ -181,15 +186,18 @@ export default function DashboardScreen() {
       ]).start(() => setGoalChangeText(null));
     }
     prevGoalRef.current = dailyGoal;
-  }, [dailyGoal, goalChangeOpacity]);
+  }, [dailyGoal, goalChangeOpacity, t]);
 
-  // Periodically update current hour for greeting
+  // Refresh after a minute boundary and immediately when returning to the app.
   useEffect(() => {
-    const interval = setInterval(() => {
-      const newHour = new Date().getHours();
-      setCurrentHourState((prev) => (prev !== newHour ? newHour : prev));
-    }, 60 * 1000); // check every minute
-    return () => clearInterval(interval);
+    const interval = setInterval(() => setCurrentTime(Date.now()), 60 * 1000);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setCurrentTime(Date.now());
+    });
+    return () => {
+      clearInterval(interval);
+      subscription.remove();
+    };
   }, []);
 
   // Get current greeting based on user's wake/bed time
@@ -207,31 +215,33 @@ export default function DashboardScreen() {
 
     // Before bedtime by 1 hour → "İyi geceler"
     if (effectiveHour >= effectiveBedHour - 1) {
-      return 'İyi geceler!';
+      return t("İyi geceler!");
     }
     // Evening (after 18:00 or within 3 hours of bed) → "İyi akşamlar"
     if (effectiveHour >= 18 || effectiveHour >= effectiveBedHour - 3) {
-      return 'İyi akşamlar!';
+      return t("İyi akşamlar!");
     }
     // Morning (wake to noon) → "Günaydın"
     if (hour >= effectiveWakeHour && hour < 12) {
-      return 'Günaydın!';
+      return t("Günaydın!");
     }
     // Afternoon → "İyi günler"
-    return 'İyi günler!';
-  }, [currentHourState, userProfile.wakeUpTime, userProfile.bedTime]);
+    return t("İyi günler!");
+  }, [t, currentHourState, userProfile.wakeUpTime, userProfile.bedTime]);
 
   // Next drink suggestion
   const nextDrink = useMemo(() => {
-    const lastLog = todayLogs.length > 0
-      ? todayLogs[todayLogs.length - 1].timestamp
-      : null;
+    const times = [
+      ...todayLogs.map((log) => log.timestamp),
+      ...todayBeverageLogs.filter((log) => creditedBeverageMl(log) > 0).map((log) => log.timestamp),
+    ];
+    const lastLog = times.length ? Math.max(...times) : null;
     return HydrationEngine.getNextDrinkTime(
       lastLog,
       userProfile.wakeUpTime,
       userProfile.bedTime
     );
-  }, [todayLogs, userProfile]);
+  }, [todayLogs, todayBeverageLogs, userProfile]);
 
   // Time slots for timeline
   const timeSlots = useMemo(() => {
@@ -239,33 +249,27 @@ export default function DashboardScreen() {
       dailyGoal,
       userProfile.wakeUpTime,
       userProfile.bedTime,
-      consumed
+      consumed,
+      new Date(currentTime)
     );
-  }, [dailyGoal, userProfile, consumed]);
+  }, [dailyGoal, userProfile, consumed, currentTime]);
 
   // ─── Today's impact summary ───────────────────────
   const todayImpact = useMemo(() => {
-    const bevComp = todayBeverageLogs.reduce((s, l) => s + l.waterCompensation, 0);
-    const exComp = todayExerciseLogs.reduce((s, l) => s + l.waterCompensation, 0);
-    const total = bevComp + exComp;
+
+    const exComp = 0;
+    const total = 0;
 
     // Build compact summary
     const parts: string[] = [];
-    // Group beverages by emoji
-    const emojiCounts: Record<string, number> = {};
-    todayBeverageLogs.forEach((l) => {
-      emojiCounts[l.emoji] = (emojiCounts[l.emoji] || 0) + l.quantity;
-    });
-    Object.entries(emojiCounts).forEach(([emoji, count]) => {
-      parts.push(`${emoji}×${count}`);
-    });
+    // This card describes target adjustments, not drink intake or alcohol effects.
     // Add exercise
     todayExerciseLogs.forEach((l) => {
-      parts.push(`${l.emoji}${l.durationMinutes}dk`);
+      parts.push(t("{0}{1}dk", { 0: l.emoji, 1: l.durationMinutes }));
     });
 
-    return { bevComp, exComp, total, summary: parts.join(' '), hasEntries: parts.length > 0 };
-  }, [todayBeverageLogs, todayExerciseLogs]);
+    return { exComp, total, summary: parts.join(' '), hasEntries: parts.length > 0 };
+  }, [t, todayExerciseLogs]);
 
   // ─── Unified activity log (water + beverage + exercise) ──
   const activityLog = useMemo(() => {
@@ -285,7 +289,7 @@ export default function DashboardScreen() {
         id: log.id,
         type: 'water',
         emoji: '💧',
-        label: `+${log.amount} ml su`,
+        label: t("+{0} ml su", { 0: log.amount }),
         detail: '',
         timestamp: log.timestamp,
       });
@@ -296,30 +300,32 @@ export default function DashboardScreen() {
         id: log.id,
         type: 'beverage',
         emoji: log.emoji,
-        label: `${log.beverageName}${log.quantity > 1 ? ` ×${log.quantity}` : ''}`,
-        detail: log.waterCompensation > 0
-          ? `+${log.waterCompensation} ml hedef`
-          : 'Ek su gerektirmez',
+        label: t(BEVERAGE_CATALOG.find((item) => item.id === log.beverageId)?.name ?? log.beverageName),
+        detail: log.amountMl === undefined
+          ? t('Miktar kaydedilmemiş; toplama dahil değil')
+          : creditedBeverageMl(log) > 0
+            ? t('{0} ml · sıvı toplamına dahil', { 0: log.amountMl })
+            : t('{0} ml · yalnızca kayıt', { 0: log.amountMl }),
         timestamp: log.timestamp,
       });
     });
 
     todayExerciseLogs.forEach((log) => {
       const distanceText = log.distance
-        ? ` • ${String(log.distance).replace('.', ',')} ${log.distanceUnit ?? 'km'}`
+        ? ` • ${log.distance.toLocaleString(getLocale())} ${log.distanceUnit ?? 'km'}`
         : '';
       items.push({
         id: log.id,
         type: 'exercise',
         emoji: log.emoji,
-        label: `${log.exerciseName} — ${log.durationMinutes} dk${distanceText}`,
-        detail: `${log.intensity ? `${getIntensityLabel(log.intensity)} • ` : ''}+${log.waterCompensation} ml hedef`,
+        label: t("{0} — {1} dk{2}", { 0: t(EXERCISE_PRESETS.find((item) => item.id === log.exerciseId)?.name ?? log.exerciseName), 1: log.durationMinutes, 2: distanceText }),
+        detail: t('Aktivite kaydı; ter kaybı ölçülmediği için otomatik su borcu oluşturulmaz.'),
         timestamp: log.timestamp,
       });
     });
 
     return items.sort((a, b) => b.timestamp - a.timestamp).slice(0, 8);
-  }, [todayLogs, todayBeverageLogs, todayExerciseLogs]);
+  }, [t, todayLogs, todayBeverageLogs, todayExerciseLogs]);
 
   const handleQuickAdd = (amount: number) => {
     addWater(amount);
@@ -327,21 +333,22 @@ export default function DashboardScreen() {
   };
 
   const handleCustomAdd = () => {
-    const val = parseInt(customAmount, 10);
-    if (val > 0) {
+    const val = parseDrinkAmount(customAmount);
+    if (val !== null) {
       addWater(val);
       setCustomAmount('');
       closeQuickAddModal();
     }
   };
 
-  const handleBeverageAdd = (bev: BeverageType, qty: number = 1) => {
+  const handleBeverageAdd = (bev: BeverageType, amountMl: number) => {
     addBeverage({
       beverageId: bev.id,
       beverageName: bev.name,
       emoji: bev.emoji,
-      quantity: qty,
-      waterCompensation: bev.waterCompensationMl * qty,
+      quantity: amountMl / bev.defaultServingMl,
+      amountMl,
+      waterCompensation: 0,
     });
     closeQuickAddModal();
   };
@@ -389,23 +396,25 @@ export default function DashboardScreen() {
     <View style={styles.wrapper}>
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[styles.container, glassBottomPadding !== undefined && { paddingBottom: glassBottomPadding }]}
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
         <View style={styles.header}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={styles.greeting}>{greeting}</Text>
+            <Text style={styles.greeting}>{t(greeting)}</Text>
             <Drop size={32} color={colors.primary} weight="fill" />
           </View>
-          <Text style={styles.contextText}>{nextDrink.message}</Text>
+          <Text style={styles.contextText}>{dailyGoal > 0 && consumed >= dailyGoal
+            ? t('Kayıtlı sıvı planına ulaştınız. Bu, sağlıklı içecek tercihleri yaptığınız veya gerçek hidrasyonunuzun ölçüldüğü anlamına gelmez.')
+            : dailyGoal === 0 ? t('Hedefsiz izleme; kişisel miktar önerisi verilmez.') : t(nextDrink.message)}</Text>
         </View>
 
         {/* Goal Change Notification */}
         {goalChangeText && (
           <Animated.View style={[styles.goalChangeBanner, { opacity: goalChangeOpacity }]}>
             <Text style={styles.goalChangeEmoji}>🎯</Text>
-            <Text style={styles.goalChangeText}>{goalChangeText}</Text>
+            <Text style={styles.goalChangeText}>{t(goalChangeText)}</Text>
           </Animated.View>
         )}
 
@@ -415,117 +424,83 @@ export default function DashboardScreen() {
             <LiquidProgress
               size={width * 0.55}
               progress={percentage / 100}
-              colors={[colors.primary, '#5CBAF2']}
+              colors={plainWaterMl === 0 && beverageIntake.creditedMl > 0 ? [colors.textSecondary, colors.textTertiary] : [colors.primary, '#5CBAF2']}
             />
             <View style={styles.ringContent}>
               <Text style={styles.consumedText}>{consumed}</Text>
               <Text style={styles.unitText}>ml</Text>
-              <Text style={styles.goalText}>/ {dailyGoal} ml</Text>
+              <Text style={styles.goalText}>{dailyGoal > 0 ? `/ ${dailyGoal} ml` : t('Hedefsiz izleme')}</Text>
             </View>
           </View>
 
+          <Text style={styles.statLabel}>{t('KAYDEDİLEN SIVI')}</Text>
+          <View accessibilityLabel={t('Sade su ve diğer içeceklerin payı')} style={{ width: '100%', flexDirection: 'row', height: 8, borderRadius: 4, backgroundColor: colors.surfaceHighlight, marginTop: spacing.sm }}>
+            <View style={{ flex: plainWaterMl, backgroundColor: colors.primary, borderRadius: 4 }} />
+            <View style={{ flex: beverageIntake.creditedMl, backgroundColor: colors.textTertiary, borderRadius: 4 }} />
+          </View>
+          {planVersion !== 2 && <Text style={styles.planNotice}>{t('Bugünün önceki planı korundu. Yeni referans planı yarın başlar; ayarlardan şimdi değiştirebilirsiniz.')}</Text>}
+          {dailyGoal > 0 && <Text style={styles.planNotice}>{t('Günlük sıvı planı: {0} ml', { 0: dailyGoal })}</Text>}
+          <Text selectable style={styles.planNotice}>{t('Sade su: {0} ml · Diğer içecekler: {1} ml', { 0: plainWaterMl, 1: beverageIntake.creditedMl })}</Text>
+          {waterHabitGoalMl !== null && waterHabitGoalMl > 0 && <View style={{ width: '100%', padding: spacing.md, gap: spacing.sm }}>
+            <Text selectable style={styles.impactTitle}>{t('Sade su alışkanlığı: {0} / {1} ml', { 0: plainWaterMl, 1: waterHabitGoalMl })}</Text>
+            <Text style={styles.planNotice}>{t('Bu isteğe bağlı alışkanlık hedefidir, ek fizyolojik ihtiyaç değildir. Sıvı planınız dolduysa tamamlamak için daha fazla içmeyin; sonraki tercihinizi su yapın.')}</Text>
+          </View>}
+          {beverageIntake.alcoholMl > 0 && <Text style={styles.planNotice}>{t('Alkol: {0} ml · hedefe dahil değil', { 0: beverageIntake.alcoholMl })}</Text>}
+          {beverageIntake.alcoholMl > 0 && <Text style={styles.planNotice}>{t('Alkol sıvı kaybını artırabilir. Hydra bu kaybı ölçmez ve sabit bir telafi miktarı önermez. Su içmek alkolün etkilerini gidermez.')}</Text>}
+          {beverageIntake.unknownCount > 0 && <Text style={styles.planNotice}>{t('Eski içecek kayıtlarının miktarı bilinmediği için sıvı toplamına eklenmez.')}</Text>}
+
           {/* Percentage Badge */}
           <View style={styles.statsRow}>
+            {dailyGoal > 0 && <>
             <View style={styles.statItem}>
               <Text style={styles.statValue}>{Math.round(percentage)}%</Text>
-              <Text style={styles.statLabel}>tamamlandı</Text>
+              <Text style={styles.statLabel}>{t("tamamlandı")}</Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statItem}>
               <Text style={styles.statValue}>{remaining}</Text>
-              <Text style={styles.statLabel}>ml kaldı</Text>
+              <Text style={styles.statLabel}>{t("ml planda kaldı")}</Text>
             </View>
             <View style={styles.statDivider} />
+            </>}
             <View style={styles.statItem}>
-              <Text style={styles.statValue}>{todayLogs.length}</Text>
-              <Text style={styles.statLabel}>içildi</Text>
+              <Text style={styles.statValue}>{todayLogs.length + todayBeverageLogs.filter((log) => creditedBeverageMl(log) > 0).length}</Text>
+              <Text style={styles.statLabel}>{t("kayıt")}</Text>
             </View>
           </View>
 
-          {/* Today's Impact Card */}
-          {todayImpact.hasEntries && (
-            <View style={styles.impactCard}>
-              <View style={styles.impactHeader}>
-                <Text style={styles.impactEmoji}>📊</Text>
-                <Text style={styles.impactTitle}>Bugünkü Etkiler</Text>
-              </View>
-              <Text style={styles.impactSummary}>
-                {todayImpact.summary}
-                {todayImpact.total > 0 ? ` → +${todayImpact.total} ml hedef` : ' · ek su hedefi yok'}
-              </Text>
-              <View style={styles.impactBarContainer}>
-                <View style={styles.impactBar}>
-                  <View
-                    style={[
-                      styles.impactBarBase,
-                      { flex: baseGoal },
-                    ]}
-                  />
-                  {todayImpact.bevComp > 0 && (
-                    <View
-                      style={[
-                        styles.impactBarBeverage,
-                        { flex: todayImpact.bevComp },
-                      ]}
-                    />
-                  )}
-                  {todayImpact.exComp > 0 && (
-                    <View
-                      style={[
-                        styles.impactBarExercise,
-                        { flex: todayImpact.exComp },
-                      ]}
-                    />
-                  )}
-                </View>
-                <View style={styles.impactLegend}>
-                  <View style={styles.legendItem}>
-                    <View style={[styles.legendDot, { backgroundColor: colors.primary }]} />
-                    <Text style={styles.legendText}>Baz: {baseGoal}</Text>
-                  </View>
-                  {todayImpact.bevComp > 0 && (
-                    <View style={styles.legendItem}>
-                      <View style={[styles.legendDot, { backgroundColor: colors.warning }]} />
-                      <Text style={styles.legendText}>İçecek: +{todayImpact.bevComp}</Text>
-                    </View>
-                  )}
-                  {todayImpact.exComp > 0 && (
-                    <View style={styles.legendItem}>
-                      <View style={[styles.legendDot, { backgroundColor: colors.secondary }]} />
-                      <Text style={styles.legendText}>Egzersiz: +{todayImpact.exComp}</Text>
-                    </View>
-                  )}
-                </View>
-              </View>
-            </View>
-          )}
+          {todayImpact.hasEntries && <View style={styles.impactCard}>
+            <Text style={styles.impactTitle}>{t('Bugünkü aktivite kayıtları')}</Text>
+            <Text style={styles.impactSummary}>{todayImpact.summary}</Text>
+            <Text style={styles.planNotice}>{t('Aktivite kaydı; ter kaybı ölçülmediği için otomatik su borcu oluşturulmaz.')}</Text>
+          </View>}
 
         </View>
 
         {/* Weather Impact Card */}
-        {weatherTemp !== null && weatherHumidity !== null && (
+        {locationMode !== 'off' && weatherTemp !== null && weatherHumidity !== null && (
           <View style={styles.weatherCard}>
             <Text style={styles.weatherIcon}>🌡️</Text>
             <View style={styles.weatherContent}>
-              <Text style={styles.weatherTitle}>Hava Durumu Etkisi</Text>
+              <Text style={styles.weatherTitle}>{t("Hava Bilgisi")}</Text>
               <Text style={styles.weatherDesc}>
-                {userProfile.city ? `${userProfile.city} · ` : ''}{weatherTemp}°C, hissedilen{' '}
-                {weatherApparentTemp ?? weatherTemp}°C ve %{weatherHumidity} nem. Saatlik plan{' '}
-                {weatherImpact > 0 ? `hedefinize ${weatherImpact} ml ekliyor.` : 'için ek artış gerekmiyor.'}
+                {t('{0}{1}°C (hissedilen {2}°C), nem %{3}.', { 0: userProfile.city ? userProfile.city + ' · ' : '', 1: weatherTemp, 2: weatherApparentTemp ?? weatherTemp, 3: weatherHumidity })}
               </Text>
-              {lastWeatherGoalChangeReason === 'location-change' && lastWeatherGoalChangeMl !== 0 && (
-                <Text style={styles.weatherChangeText}>
-                  Konum değişikliği: kalan hedef {lastWeatherGoalChangeMl > 0 ? '+' : ''}{lastWeatherGoalChangeMl} ml
-                </Text>
-              )}
-              <Text style={styles.weatherSource}>Veri: Open-Meteo</Text>
+              <Text selectable style={styles.weatherDesc}>{t(WEATHER_ADVICE_TEXT[advice])}</Text>
+              <Text style={styles.weatherDesc}>{t('Hava, günlük plana otomatik mililitre eklemez; gerçek maruziyetiniz bilinmiyor.')}</Text>
+              <Text style={styles.weatherSource}>{t("Veri: Open-Meteo")}</Text>
             </View>
           </View>
         )}
 
-        {/* Timeline */}
-        <View style={styles.timelineSection}>
-          <Text style={styles.sectionLabel}>BUGÜNKÜ PLANINIZ</Text>
+        <DrinkInsights />
+
+        {/* No percentage, remaining amount or schedule in tracking-only mode. */}
+        {dailyGoal > 0 && <View style={styles.timelineSection}>
+          <Text style={styles.sectionLabel}>{t("BUGÜNKÜ PLANINIZ")}</Text>
+          <Text style={styles.planNotice}>
+            {t("Esnek bir plandır. Kaçırılan miktarları kısa sürede tamamlamaya çalışmayın; kayıt eksikliği gerçek sıvı açığı anlamına gelmez.")}
+          </Text>
           {timeSlots.map((slot, i) => {
             let slotMinutes = slot.hour * 60 + slot.minute;
             if (overnightSchedule && slotMinutes < wakeMinutes) slotMinutes += 24 * 60;
@@ -544,7 +519,7 @@ export default function DashboardScreen() {
                   styles.timelineTime,
                   isPast && styles.timelinePast,
                 ]}>
-                  {slot.label}
+                  {t(slot.label)}
                 </Text>
                 <View style={styles.timelineDot}>
                   <View
@@ -562,17 +537,17 @@ export default function DashboardScreen() {
                   ]}>
                     {slot.amount} ml
                   </Text>
-                  <Text style={styles.timelineReason}>{slot.reason}</Text>
+                  <Text style={styles.timelineReason}>{t(slot.reason)}</Text>
                 </View>
               </View>
             );
           })}
-        </View>
+        </View>}
 
         {/* Unified Activity Log */}
         {activityLog.length > 0 && (
           <View style={styles.logsSection}>
-            <Text style={styles.sectionLabel}>BUGÜNKÜ AKTİVİTE</Text>
+            <Text style={styles.sectionLabel}>{t("BUGÜNKÜ AKTİVİTE")}</Text>
             {activityLog.map((item) => {
               const time = new Date(item.timestamp);
               const timeStr = `${time.getHours().toString().padStart(2, '0')}:${time.getMinutes().toString().padStart(2, '0')}`;
@@ -586,10 +561,10 @@ export default function DashboardScreen() {
                     )}
                   </View>
                   <Text style={styles.logTime}>{timeStr}</Text>
-                  <Text style={styles.logLabel}>{item.label}</Text>
-                  {item.detail ? (
-                    <Text style={styles.logDetail}>{item.detail}</Text>
-                  ) : null}
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Text style={styles.logLabel}>{t(item.label)}</Text>
+                    {item.detail ? <Text style={styles.logDetail}>{t(item.detail)}</Text> : null}
+                  </View>
                 </View>
               );
             })}
@@ -608,11 +583,12 @@ export default function DashboardScreen() {
         onRequestClose={closeQuickAddModal}
       >
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
+          <View style={[styles.modalOverlay, glass && { backgroundColor: colors.glassOverlay }]}>
             <TouchableWithoutFeedback onPress={closeQuickAddModal}>
             <View style={{ flex: 1 }} />
           </TouchableWithoutFeedback>
-          <Animated.View style={[styles.modalSheet, { transform: [{ translateY: panY }] }]}>
+          <Animated.View style={[styles.modalSheet, glass && { backgroundColor: 'transparent', borderWidth: 0 }, { transform: [{ translateY: panY }] }]}>
+            {glass && <AdaptiveGlassSurface pointerEvents="none" style={[StyleSheet.absoluteFill, { borderTopLeftRadius: 28, borderTopRightRadius: 28 }]} />}
             <View {...panResponder.panHandlers} style={styles.modalHandleArea}>
               <View style={styles.modalHandle} />
             </View>
@@ -620,9 +596,9 @@ export default function DashboardScreen() {
                   {/* Tab Selector */}
                   <View style={styles.tabRow}>
                     {([
-                      { key: 'water' as ModalTab, label: 'Su' },
-                      { key: 'beverage' as ModalTab, label: '☕ İçecek' },
-                      { key: 'exercise' as ModalTab, label: '🏃 Egzersiz' },
+                      { key: 'water' as ModalTab, label: t("Su") },
+                      { key: 'beverage' as ModalTab, label: t("☕ İçecek") },
+                      { key: 'exercise' as ModalTab, label: t("🏃 Egzersiz") },
                     ]).map((tab) => (
                       <TouchableOpacity
                         key={tab.key}
@@ -631,7 +607,7 @@ export default function DashboardScreen() {
                         activeOpacity={0.7}
                       >
                         <Text style={[styles.tabText, activeTab === tab.key && styles.tabTextActive]}>
-                          {tab.label}
+                          {t(tab.label)}
                         </Text>
                       </TouchableOpacity>
                     ))}
@@ -640,7 +616,7 @@ export default function DashboardScreen() {
                   {/* ─── Water Tab ─── */}
                   {activeTab === 'water' && (
                     <View>
-                      <Text style={styles.modalTitle}>Su Ekle</Text>
+                      <Text style={styles.modalTitle}>{t("Su Ekle")}</Text>
 
                       {/* Quick options */}
                       <View style={styles.quickGrid}>
@@ -667,7 +643,7 @@ export default function DashboardScreen() {
                               onPress={() => handleQuickAdd(cup.amount)}
                               activeOpacity={0.7}
                             >
-                              <Text style={styles.customCupName}>{cup.name}</Text>
+                              <Text style={styles.customCupName}>{cup.id === 'small' ? t('Küçük Bardak') : cup.id === 'medium' ? t('Bardak') : cup.id === 'large' ? t('Şişe') : cup.name}</Text>
                               <Text style={styles.customCupAmount}>{cup.amount}ml</Text>
                             </TouchableOpacity>
                           ))}
@@ -680,7 +656,7 @@ export default function DashboardScreen() {
                           style={styles.customInput}
                           value={customAmount}
                           onChangeText={setCustomAmount}
-                          placeholder="Özel miktar (ml)"
+                          placeholder={t("Özel miktar (ml)")}
                           placeholderTextColor={colors.textTertiary}
                           keyboardType="number-pad"
                         />
@@ -690,7 +666,7 @@ export default function DashboardScreen() {
                           disabled={!customAmount}
                           activeOpacity={0.8}
                         >
-                          <Text style={styles.customButtonText}>Ekle</Text>
+                          <Text style={styles.customButtonText}>{t("Ekle")}</Text>
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -698,100 +674,18 @@ export default function DashboardScreen() {
 
                   {/* ─── Beverage Tab ─── */}
                   {activeTab === 'beverage' && (
-                    <ScrollView
-                      style={styles.beverageScroll}
-                      showsVerticalScrollIndicator={false}
-                      keyboardShouldPersistTaps="handled"
-                    >
-                      <Text style={styles.modalTitle}>İçecek Ekle</Text>
-                      <Text style={styles.modalSubtitle}>
-                        Bir içecek eklediğinizde günlük su hedefiniz otomatik olarak güncellenir.
-                      </Text>
-
-                      {/* Caffeine Section */}
-                      <Text style={styles.beverageSectionLabel}>KAFEİNLİ İÇECEKLER</Text>
-                      {BEVERAGE_CATALOG.filter((b) => b.category === 'caffeine').map((bev) => (
-                        <TouchableOpacity
-                          key={bev.id}
-                          style={styles.beverageRow}
-                          onPress={() => handleBeverageAdd(bev)}
-                          activeOpacity={0.7}
-                        >
-                          <Text style={styles.beverageEmoji}>{bev.emoji}</Text>
-                          <View style={styles.beverageInfo}>
-                            <Text style={styles.beverageName}>{bev.name}</Text>
-                            <Text style={styles.beverageDesc}>{bev.description}</Text>
-                          </View>
-                          <View style={styles.beverageBadge}>
-                            <Text style={styles.beverageBadgeText}>
-                              {bev.waterCompensationMl > 0 ? `+${bev.waterCompensationMl}` : 'Nötr'}
-                            </Text>
-                            {bev.waterCompensationMl > 0 && <Text style={styles.beverageBadgeUnit}>ml</Text>}
-                          </View>
-                        </TouchableOpacity>
-                      ))}
-
-                      {/* Alcohol Section */}
-                      <Text style={styles.beverageSectionLabel}>ALKOLLÜ İÇECEKLER</Text>
-                      {BEVERAGE_CATALOG.filter((b) => b.category === 'alcohol').map((bev) => (
-                        <TouchableOpacity
-                          key={bev.id}
-                          style={styles.beverageRow}
-                          onPress={() => handleBeverageAdd(bev)}
-                          activeOpacity={0.7}
-                        >
-                          <Text style={styles.beverageEmoji}>{bev.emoji}</Text>
-                          <View style={styles.beverageInfo}>
-                            <Text style={styles.beverageName}>{bev.name}</Text>
-                            <Text style={styles.beverageDesc}>{bev.description}</Text>
-                          </View>
-                          <View style={[styles.beverageBadge, styles.beverageBadgeAlcohol]}>
-                            <Text style={[styles.beverageBadgeText, styles.beverageBadgeAlcoholText]}>+{bev.waterCompensationMl}</Text>
-                            <Text style={[styles.beverageBadgeUnit, styles.beverageBadgeAlcoholText]}>ml</Text>
-                          </View>
-                        </TouchableOpacity>
-                      ))}
-
-                      {/* Other Section */}
-                      <Text style={styles.beverageSectionLabel}>DİĞER İÇECEKLER</Text>
-                      {BEVERAGE_CATALOG.filter((b) => b.category === 'other').map((bev) => (
-                        <TouchableOpacity
-                          key={bev.id}
-                          style={styles.beverageRow}
-                          onPress={() => handleBeverageAdd(bev)}
-                          activeOpacity={0.7}
-                        >
-                          <Text style={styles.beverageEmoji}>{bev.emoji}</Text>
-                          <View style={styles.beverageInfo}>
-                            <Text style={styles.beverageName}>{bev.name}</Text>
-                            <Text style={styles.beverageDesc}>{bev.description}</Text>
-                          </View>
-                          <View style={[styles.beverageBadge, styles.beverageBadgeNeutral]}>
-                            <Text style={[styles.beverageBadgeText, styles.beverageBadgeNeutralText]}>
-                              {bev.waterCompensationMl > 0 ? `+${bev.waterCompensationMl}` : 'Nötr'}
-                            </Text>
-                            {bev.waterCompensationMl > 0 && (
-                              <Text style={[styles.beverageBadgeUnit, styles.beverageBadgeNeutralText]}>ml</Text>
-                            )}
-                          </View>
-                        </TouchableOpacity>
-                      ))}
-
-                      {/* Bottom spacer */}
-                      <View style={{ height: 20 }} />
-                    </ScrollView>
+                    <BeverageEntry onAdd={handleBeverageAdd} />
                   )}
 
                   {/* ─── Exercise Tab ─── */}
                   {activeTab === 'exercise' && (
                     <ScrollView style={styles.beverageScroll} showsVerticalScrollIndicator={false}>
-                      <Text style={styles.modalTitle}>Egzersiz Kaydet</Text>
+                      <Text style={styles.modalTitle}>{t("Egzersiz Kaydet")}</Text>
                       <Text style={styles.modalSubtitle}>
-                        Süre, tempo ve profilinize göre tahmini sıvı kaybınız hesaplanır.
-                      </Text>
+                        {t("Süre, tempo ve profilinize göre tahmini sıvı kaybınız hesaplanır.")}</Text>
 
                       {/* Exercise type selection */}
-                      <Text style={styles.beverageSectionLabel}>EGZERSİZ TÜRÜ</Text>
+                      <Text style={styles.beverageSectionLabel}>{t("EGZERSİZ TÜRÜ")}</Text>
                       <View style={styles.exerciseGrid}>
                         {EXERCISE_PRESETS.map((ex) => (
                           <TouchableOpacity
@@ -811,7 +705,7 @@ export default function DashboardScreen() {
                             <Text style={[
                               styles.exerciseCardName,
                               selectedExercise?.id === ex.id && styles.exerciseCardNameActive,
-                            ]}>{ex.name}</Text>
+                            ]}>{t(ex.name)}</Text>
                           </TouchableOpacity>
                         ))}
                       </View>
@@ -819,7 +713,7 @@ export default function DashboardScreen() {
                       {/* Duration selection */}
                       {selectedExercise && (
                         <View>
-                          <Text style={styles.beverageSectionLabel}>SÜRE</Text>
+                          <Text style={styles.beverageSectionLabel}>{t("SÜRE")}</Text>
                           <ScrollView
                             horizontal
                             showsHorizontalScrollIndicator={false}
@@ -838,7 +732,7 @@ export default function DashboardScreen() {
                                 <Text style={[
                                   styles.durationChipText,
                                   exerciseDuration === mins && styles.durationChipTextActive,
-                                ]}>{mins} dk</Text>
+                                ]}>{mins} {t("dk")}</Text>
                               </TouchableOpacity>
                             ))}
                           </ScrollView>
@@ -846,8 +740,7 @@ export default function DashboardScreen() {
                           {selectedExercise.measurementKind === 'distance' && (
                             <View>
                               <Text style={styles.beverageSectionLabel}>
-                                MESAFE (İSTEĞE BAĞLI)
-                              </Text>
+                                {t("MESAFE (İSTEĞE BAĞLI)")}</Text>
                               <View style={[
                                 styles.exerciseDistanceRow,
                                 exerciseDistanceError && styles.exerciseDistanceRowError,
@@ -856,11 +749,11 @@ export default function DashboardScreen() {
                                   style={styles.exerciseDistanceInput}
                                   value={exerciseDistance}
                                   onChangeText={setExerciseDistance}
-                                  placeholder={selectedExercise.distanceUnit === 'm' ? 'Örn. 1000' : 'Örn. 4,0'}
+                                  placeholder={selectedExercise.distanceUnit === 'm' ? t("Örn. 1000") : t("Örn. 4,0")}
                                   placeholderTextColor={colors.textTertiary}
                                   keyboardType="decimal-pad"
                                   returnKeyType="done"
-                                  accessibilityLabel={`${selectedExercise.name} mesafesi`}
+                                  accessibilityLabel={t("{0} mesafesi", { 0: t(selectedExercise.name) })}
                                 />
                                 <Text style={styles.exerciseDistanceUnit}>
                                   {selectedExercise.distanceUnit}
@@ -868,13 +761,12 @@ export default function DashboardScreen() {
                               </View>
                               {exerciseDistanceError && (
                                 <Text selectable style={styles.exerciseInputError}>
-                                  {exerciseDistanceError}
+                                  {t(exerciseDistanceError)}
                                 </Text>
                               )}
                               {!exerciseDistance.trim() && (
                                 <Text style={styles.exerciseHelperText}>
-                                  Mesafeyi bilmiyorsanız aşağıdan yoğunluğu seçebilirsiniz.
-                                </Text>
+                                  {t("Mesafeyi bilmiyorsanız aşağıdan yoğunluğu seçebilirsiniz.")}</Text>
                               )}
                             </View>
                           )}
@@ -882,7 +774,7 @@ export default function DashboardScreen() {
                           {(selectedExercise.measurementKind === 'intensity'
                             || !exerciseDistance.trim()) && (
                             <View>
-                              <Text style={styles.beverageSectionLabel}>YOĞUNLUK</Text>
+                              <Text style={styles.beverageSectionLabel}>{t("YOĞUNLUK")}</Text>
                               <View style={styles.intensityRow}>
                                 {intensityOptions.map((intensity) => (
                                   <TouchableOpacity
@@ -898,7 +790,7 @@ export default function DashboardScreen() {
                                       styles.intensityChipText,
                                       exerciseIntensity === intensity && styles.intensityChipTextActive,
                                     ]}>
-                                      {getIntensityLabel(intensity)}
+                                      {t(getIntensityLabel(intensity))}
                                     </Text>
                                   </TouchableOpacity>
                                 ))}
@@ -910,40 +802,27 @@ export default function DashboardScreen() {
                           {exerciseEstimate && (
                           <View style={styles.exercisePreview}>
                             <Text style={styles.exercisePreviewText}>
-                              {selectedExercise.emoji} {selectedExercise.name} — {exerciseDuration} dk
-                            </Text>
+                              {selectedExercise.emoji} {t(selectedExercise.name)} — {exerciseDuration} {t("dk")}</Text>
                             {exerciseEstimate.averageSpeedKmh !== null && (
                               <Text selectable style={styles.exercisePreviewMeta}>
-                                {exerciseEstimate.averageSpeedKmh.toFixed(1).replace('.', ',')} km/sa
-                                {selectedExercise.id === 'swimming' && exerciseEstimate.paceSecondsPer100m
+                                {exerciseEstimate.averageSpeedKmh.toLocaleString(getLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} {t("km/sa")}{selectedExercise.id === 'swimming' && exerciseEstimate.paceSecondsPer100m
                                   ? ` • ${formatPace(exerciseEstimate.paceSecondsPer100m, '/100 m')}`
                                   : exerciseEstimate.paceSecondsPerKm
-                                    ? ` • ${formatPace(exerciseEstimate.paceSecondsPerKm, 'dk/km')}`
+                                    ? ` • ${formatPace(exerciseEstimate.paceSecondsPerKm, t("dk/km"))}`
                                     : ''}
                               </Text>
                             )}
                             <Text style={styles.exercisePreviewMeta}>
-                              {getIntensityLabel(exerciseEstimate.intensity)} yoğunluk • {exerciseEstimate.metValue} MET
+                              {t(getIntensityLabel(exerciseEstimate.intensity))} {t("yoğunluk • ")}{exerciseEstimate.metValue} MET
                             </Text>
-                            <Text style={styles.exercisePreviewComp}>
-                              Su hedefinize +{exerciseEstimate.waterCompensationMl} ml eklenecek
+                            <Text selectable style={styles.exercisePreviewMeta}>
+                              {t('Süre, mesafe ve MET aktiviteyi açıklar; kişisel ter kaybını ölçmez. Otomatik ek su miktarı hesaplanmaz.')}
                             </Text>
-                            {exerciseEstimate.breakdown.usedReferenceWeight && (
-                              <Text selectable style={styles.exerciseProfileWarning}>
-                                Kilo bilgisi olmadığı için 70 kg referans değer kullanıldı.
-                              </Text>
-                            )}
-                            {exerciseEstimate.isCapped && (
-                              <Text selectable style={styles.exerciseProfileWarning}>
-                                Tahmin güvenli saatlik üst sınırla sınırlandı.
-                              </Text>
-                            )}
                           </View>
                           )}
 
                           <Text style={styles.exerciseEstimateNote}>
-                            Bu değer tahmindir; hava etkisi günlük hedefte ayrıca hesaplanır.
-                          </Text>
+                            {t('Uzun süren veya yoğun terlemeli egzersizde ihtiyaç değişebilir. Daha fazla içmeye zorlanmayın; kişisel spor planınız varsa onu izleyin.')}</Text>
 
                           {/* Add button */}
                           <TouchableOpacity
@@ -955,7 +834,7 @@ export default function DashboardScreen() {
                             disabled={Boolean(exerciseDistanceError)}
                             activeOpacity={0.8}
                           >
-                            <Text style={styles.exerciseAddButtonText}>Egzersiz Ekle</Text>
+                            <Text style={styles.exerciseAddButtonText}>{t("Egzersiz Ekle")}</Text>
                           </TouchableOpacity>
                         </View>
                       )}
@@ -1219,6 +1098,13 @@ const styles = StyleSheet.create({
   timelineSection: {
     marginBottom: spacing.xl,
   },
+  planNotice: {
+    fontFamily: typography.family.primary,
+    fontSize: typography.sizes.caption,
+    color: colors.textSecondary,
+    marginBottom: spacing.md,
+    lineHeight: 20,
+  },
   sectionLabel: {
     fontFamily: typography.family.primary,
     fontSize: 11,
@@ -1313,7 +1199,6 @@ const styles = StyleSheet.create({
     width: 40,
   },
   logLabel: {
-    flex: 1,
     fontFamily: typography.family.primary,
     fontSize: typography.sizes.caption,
     color: colors.textPrimary,

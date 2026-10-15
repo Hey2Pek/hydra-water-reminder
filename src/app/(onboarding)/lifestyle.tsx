@@ -1,15 +1,16 @@
+import { useTranslation } from "../../i18n";
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
-  ScrollView, Dimensions,
+  ScrollView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
-import { useAppStore, ActivityLevel, SweatLevel } from '../../store/useAppStore';
+import { GlassPrimaryButton } from '../../components/ui/glass-primary-button';
+import { useAppStore, ActivityLevel } from '../../store/useAppStore';
 
-const { height } = Dimensions.get('window');
 
 const activityOptions: { label: string; desc: string; value: ActivityLevel }[] = [
   { label: 'Hareketsiz', desc: 'Masa başı iş, minimum hareket', value: 'sedentary' },
@@ -19,32 +20,22 @@ const activityOptions: { label: string; desc: string; value: ActivityLevel }[] =
   { label: 'Süper Aktif', desc: 'Günün büyük bölümünde yoğun fiziksel hareket', value: 'very_active' },
 ];
 
-const sweatOptions: { label: string; value: SweatLevel }[] = [
-  { label: 'Az', value: 'low' },
-  { label: 'Orta', value: 'moderate' },
-  { label: 'Çok', value: 'heavy' },
-];
-
-const exerciseOptions = [0, 15, 30, 45, 60, 90, 120];
-
 export default function LifestyleScreen() {
+  const { t } = useTranslation();
   const router = useRouter();
   const updateProfile = useAppStore((s) => s.updateProfile);
   const profile = useAppStore((s) => s.userProfile);
 
   const [activity, setActivity] = useState<ActivityLevel>(profile.activityLevel);
-  const [exercise, setExercise] = useState(profile.exerciseDuration);
-  const [sweat, setSweat] = useState<SweatLevel>(profile.sweatLevel);
-  const [caffeine, setCaffeine] = useState(profile.caffeineIntake);
-  const [alcohol, setAlcohol] = useState(profile.alcoholIntake);
+
+
+
 
   const handleContinue = () => {
     updateProfile({
       activityLevel: activity,
-      exerciseDuration: exercise,
-      sweatLevel: sweat,
-      caffeineIntake: caffeine,
-      alcoholIntake: alcohol,
+
+
     });
     router.push('/(onboarding)/sleep');
   };
@@ -58,15 +49,14 @@ export default function LifestyleScreen() {
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.step}>02 / 05</Text>
-        <Text style={styles.title}>Yaşam tarzınız</Text>
+        <Text style={styles.title}>{t("Yaşam tarzınız")}</Text>
         <Text style={styles.subtitle}>
-          Daha akıllı su takibi için günlük rutininizi anlamamıza yardımcı olun.
-        </Text>
+          {t("Günlük hareketinizi bağlam olarak kaydedebilirsiniz. Bu seçim otomatik mililitre eklemez; egzersizleri gerçekleştiğinde kaydedin.")}</Text>
       </View>
 
       {/* Activity Level */}
       <View style={styles.section}>
-        <Text style={styles.sectionLabel}>AKTİVİTE SEVİYESİ</Text>
+        <Text style={styles.sectionLabel}>{t("AKTİVİTE SEVİYESİ")}</Text>
         {activityOptions.map((opt) => (
           <TouchableOpacity
             key={opt.value}
@@ -83,134 +73,18 @@ export default function LifestyleScreen() {
                 activity === opt.value && styles.optionLabelActive,
               ]}
             >
-              {opt.label}
+              {t(opt.label)}
             </Text>
-            <Text style={styles.optionDesc}>{opt.desc}</Text>
+            <Text style={styles.optionDesc}>{t(opt.desc)}</Text>
           </TouchableOpacity>
         ))}
       </View>
 
-      {/* Exercise Duration */}
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>GÜNLÜK EGZERSİZ</Text>
-        <Text style={styles.sectionNote}>
-          Bu rutin bilginiz profilinizde tutulur. Hedefe yalnızca gerçekten kaydettiğiniz egzersiz eklenir.
-        </Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipRow}
-        >
-          {exerciseOptions.map((mins) => (
-            <TouchableOpacity
-              key={mins}
-              style={[
-                styles.chip,
-                exercise === mins && styles.chipActive,
-              ]}
-              onPress={() => setExercise(mins)}
-              activeOpacity={0.7}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  exercise === mins && styles.chipTextActive,
-                ]}
-              >
-                {mins === 0 ? 'Yok' : `${mins} dk`}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
 
-      {/* Sweat Level */}
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>TERLEME EĞİLİMİ</Text>
-        <View style={styles.chipRowWrap}>
-          {sweatOptions.map((opt) => (
-            <TouchableOpacity
-              key={opt.value}
-              style={[
-                styles.chip,
-                sweat === opt.value && styles.chipActive,
-                { flex: 1 },
-              ]}
-              onPress={() => setSweat(opt.value)}
-              activeOpacity={0.7}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  sweat === opt.value && styles.chipTextActive,
-                ]}
-              >
-                {opt.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
 
-      {/* Caffeine & Alcohol */}
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>GÜNLÜK KAFEİN</Text>
-        <Text style={styles.sectionNote}>Rutin bilginiz profilinizde tutulur; orta miktardaki kafein hedefe otomatik ek su yazmaz.</Text>
-        <View style={styles.counterRow}>
-          <TouchableOpacity
-            style={styles.counterButton}
-            onPress={() => setCaffeine(Math.max(0, caffeine - 1))}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.counterButtonText}>−</Text>
-          </TouchableOpacity>
-          <View style={styles.counterValue}>
-            <Text style={styles.counterNumber}>{caffeine}</Text>
-            <Text style={styles.counterUnit}>fincan / gün</Text>
-          </View>
-          <TouchableOpacity
-            style={styles.counterButton}
-            onPress={() => setCaffeine(Math.min(10, caffeine + 1))}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.counterButtonText}>+</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>GÜNLÜK ALKOL</Text>
-        <Text style={styles.sectionNote}>Gün içinde gerçek tüketiđminizi uygulama üzerinden kaydedebilirsiniz.</Text>
-        <View style={styles.counterRow}>
-          <TouchableOpacity
-            style={styles.counterButton}
-            onPress={() => setAlcohol(Math.max(0, alcohol - 1))}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.counterButtonText}>−</Text>
-          </TouchableOpacity>
-          <View style={styles.counterValue}>
-            <Text style={styles.counterNumber}>{alcohol}</Text>
-            <Text style={styles.counterUnit}>kadeh / gün</Text>
-          </View>
-          <TouchableOpacity
-            style={styles.counterButton}
-            onPress={() => setAlcohol(Math.min(10, alcohol + 1))}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.counterButtonText}>+</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
+      <Text style={styles.sectionNote}>{t('Aktivite seviyesi kişisel ter kaybını ölçmez. Yoğun fiziksel işte genel plan yeterli olmayabilir.')}</Text>
       {/* Continue */}
-      <TouchableOpacity
-        style={styles.button}
-        onPress={handleContinue}
-        activeOpacity={0.8}
-      >
-        <Text style={styles.buttonText}>Devam Et</Text>
-      </TouchableOpacity>
+      <GlassPrimaryButton style={styles.button} textStyle={styles.buttonText} label={t("Devam Et")} onPress={handleContinue} />
     </ScrollView>
   );
 }
@@ -222,7 +96,7 @@ const styles = StyleSheet.create({
   },
   container: {
     paddingHorizontal: spacing.lg,
-    paddingTop: height * 0.07,
+    paddingTop: spacing.lg,
     paddingBottom: spacing.xxl,
   },
   header: {

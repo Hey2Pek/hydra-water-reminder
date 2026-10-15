@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Hydra",
+    "NSLocationWhenInUseUsageDescription": "Hydra optionally uses your approximate location to show local weather information. Location does not calculate your personal fluid loss."
+  },
+  "android": {
+    "app_name": "Hydra"
+  }
+}

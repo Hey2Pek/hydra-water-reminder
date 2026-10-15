@@ -1,15 +1,17 @@
+import { useTranslation } from "../../i18n";
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
-  TextInput, ScrollView, Dimensions, KeyboardAvoidingView, Platform,
+  TextInput, ScrollView, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
+import { GlassPrimaryButton } from '../../components/ui/glass-primary-button';
 import { useAppStore, Gender } from '../../store/useAppStore';
+import { validatePhysicalProfile } from '../../core/profile-validation';
 
-const { height } = Dimensions.get('window');
 
 const genderOptions: { label: string; value: Gender }[] = [
   { label: 'Erkek', value: 'male' },
@@ -18,6 +20,7 @@ const genderOptions: { label: string; value: Gender }[] = [
 ];
 
 export default function PhysicalScreen() {
+  const { t } = useTranslation();
   const router = useRouter();
   const updateProfile = useAppStore((s) => s.updateProfile);
   const profile = useAppStore((s) => s.userProfile);
@@ -27,15 +30,12 @@ export default function PhysicalScreen() {
   const [heightVal, setHeightVal] = useState(profile.height?.toString() ?? '');
   const [gender, setGender] = useState<Gender | null>(profile.gender);
 
-  const canContinue = age && weight && heightVal && gender;
+  const validation = validatePhysicalProfile({ age, weight, height: heightVal, gender });
+  const canContinue = validation.valid;
 
   const handleContinue = () => {
-    updateProfile({
-      age: parseInt(age, 10) || null,
-      weight: parseFloat(weight) || null,
-      height: parseFloat(heightVal) || null,
-      gender,
-    });
+    if (!validation.valid) return;
+    updateProfile(validation.values);
     router.push('/(onboarding)/lifestyle');
   };
 
@@ -53,15 +53,14 @@ export default function PhysicalScreen() {
         {/* Header */}
         <View style={styles.header}>
           <Text style={styles.step}>01 / 05</Text>
-          <Text style={styles.title}>Sizin hakkınızda</Text>
+          <Text style={styles.title}>{t("Sizin hakkınızda")}</Text>
           <Text style={styles.subtitle}>
-            Bu bilgileri ideal günlük su tüketiminizi hesaplamak için kullanacağız.
-          </Text>
+            {t("Yaş ve seçtiğiniz referans grubuna göre değiştirilebilir bir sıvı planı oluşturacağız. Boy ve kilo isteğe bağlıdır; tıbbi ihtiyaç hesaplanmaz.")}</Text>
         </View>
 
         {/* Gender Selector */}
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>CİNSİYET</Text>
+          <Text style={styles.sectionLabel}>{t("CİNSİYET")}</Text>
           <View style={styles.genderRow}>
             {genderOptions.map((opt) => (
               <TouchableOpacity
@@ -79,7 +78,7 @@ export default function PhysicalScreen() {
                     gender === opt.value && styles.genderTextActive,
                   ]}
                 >
-                  {opt.label}
+                  {t(opt.label)}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -88,29 +87,30 @@ export default function PhysicalScreen() {
 
         {/* Age */}
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>YAŞ</Text>
+          <Text style={styles.sectionLabel}>{t("YAŞ")}</Text>
           <View style={styles.inputContainer}>
             <TextInput
               style={styles.input}
               value={age}
-              onChangeText={(t) => setAge(t.replace(/[^0-9]/g, ''))}
+              onChangeText={setAge}
               placeholder="25"
               placeholderTextColor={colors.textTertiary}
               keyboardType="number-pad"
               maxLength={3}
             />
-            <Text style={styles.inputUnit}>yaş</Text>
+            <Text style={styles.inputUnit}>{t("yaş")}</Text>
           </View>
+          {age.length > 0 && validation.errors.age && <Text accessibilityRole="alert" style={styles.fieldError}>{t(validation.errors.age)}</Text>}
         </View>
 
         {/* Weight */}
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>KİLO</Text>
+          <Text style={styles.sectionLabel}>{t("KİLO (İSTEĞE BAĞLI)")}</Text>
           <View style={styles.inputContainer}>
             <TextInput
               style={styles.input}
               value={weight}
-              onChangeText={(t) => setWeight(t.replace(/,/g, '.').replace(/[^0-9.]/g, ''))}
+              onChangeText={setWeight}
               placeholder="70"
               placeholderTextColor={colors.textTertiary}
               keyboardType="decimal-pad"
@@ -118,16 +118,17 @@ export default function PhysicalScreen() {
             />
             <Text style={styles.inputUnit}>kg</Text>
           </View>
+          {weight.length > 0 && validation.errors.weight && <Text accessibilityRole="alert" style={styles.fieldError}>{t(validation.errors.weight)}</Text>}
         </View>
 
         {/* Height */}
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>BOY</Text>
+          <Text style={styles.sectionLabel}>{t("BOY (İSTEĞE BAĞLI)")}</Text>
           <View style={styles.inputContainer}>
             <TextInput
               style={styles.input}
               value={heightVal}
-              onChangeText={(t) => setHeightVal(t.replace(/[^0-9]/g, ''))}
+              onChangeText={setHeightVal}
               placeholder="175"
               placeholderTextColor={colors.textTertiary}
               keyboardType="number-pad"
@@ -135,18 +136,12 @@ export default function PhysicalScreen() {
             />
             <Text style={styles.inputUnit}>cm</Text>
           </View>
+          {heightVal.length > 0 && validation.errors.height && <Text accessibilityRole="alert" style={styles.fieldError}>{t(validation.errors.height)}</Text>}
         </View>
 
         {/* Continue */}
         <View style={styles.footer}>
-          <TouchableOpacity
-            style={[styles.button, !canContinue && styles.buttonDisabled]}
-            onPress={handleContinue}
-            disabled={!canContinue}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.buttonText}>Devam Et</Text>
-          </TouchableOpacity>
+          <GlassPrimaryButton style={[styles.button, !canContinue && styles.buttonDisabled]} textStyle={styles.buttonText} label={t("Devam Et")} onPress={handleContinue} disabled={!canContinue} />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -154,13 +149,19 @@ export default function PhysicalScreen() {
 }
 
 const styles = StyleSheet.create({
+  fieldError: {
+    color: colors.error,
+    fontFamily: typography.family.primary,
+    fontSize: typography.sizes.caption,
+    marginTop: spacing.sm,
+  },
   scroll: {
     flex: 1,
     backgroundColor: colors.background,
   },
   container: {
     paddingHorizontal: spacing.lg,
-    paddingTop: height * 0.08,
+    paddingTop: spacing.lg,
     paddingBottom: 120,
   },
   header: {

@@ -1,6 +1,5 @@
 // ─── Beverage Catalog ───────────────────────────────────────
-// Bilimsel araştırmalara dayalı içecek kataloğu.
-// Her içeceğin su ihtiyacına etkisi ve diüretik özellikleri tanımlanmıştır.
+// Serving defaults are editable input shortcuts, not measured volume or a hydration prescription.
 
 import type {
   ExerciseDistanceUnit,
@@ -15,9 +14,10 @@ export interface BeverageType {
   emoji: string;
   category: BeverageCategory;
   defaultServingMl: number;       // Standart porsiyon (ml)
-  waterCompensationMl: number;    // 1 porsiyon başına ek su ihtiyacı (ml)
+  waterCompensationMl: number;    // deprecated compatibility field, always zero
+  freeSugarGPer100Ml?: number | null; // approximate; absent/null means unknown
   caffeinePerServingMg: number;   // Kafein miktarı (mg)
-  description: string;            // Neden ek su gerektirdiğinin kısa açıklaması
+  description: string;            // Short informational description, not a water-loss estimate
 }
 
 // ─── Exercise Presets ───────────────────────────────────────
@@ -41,6 +41,7 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     category: 'caffeine',
     defaultServingMl: 240,
     waterCompensationMl: 0,
+    freeSugarGPer100Ml: 0,
     caffeinePerServingMg: 130,
     description: 'Orta miktarda tüketildiğinde sıvı alımına katkıda bulunur.',
   },
@@ -51,6 +52,7 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     category: 'caffeine',
     defaultServingMl: 30,
     waterCompensationMl: 0,
+    freeSugarGPer100Ml: 0,
     caffeinePerServingMg: 63,
     description: 'Küçük porsiyon ve yoğun kafein; otomatik ek su gerektirmez.',
   },
@@ -61,6 +63,7 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     category: 'caffeine',
     defaultServingMl: 60,
     waterCompensationMl: 0,
+    freeSugarGPer100Ml: 0,
     caffeinePerServingMg: 50,
     description: 'Orta düzey kafein içerir; otomatik ek su gerektirmez.',
   },
@@ -71,6 +74,7 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     category: 'caffeine',
     defaultServingMl: 200,
     waterCompensationMl: 0,
+    freeSugarGPer100Ml: 0,
     caffeinePerServingMg: 55,
     description: 'İçerdiği su günlük sıvı alımına katkıda bulunur.',
   },
@@ -81,6 +85,7 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     category: 'caffeine',
     defaultServingMl: 200,
     waterCompensationMl: 0,
+    freeSugarGPer100Ml: 0,
     caffeinePerServingMg: 35,
     description: 'Orta tüketimde hidrasyonu olumsuz etkilemesi beklenmez.',
   },
@@ -91,6 +96,7 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     category: 'caffeine',
     defaultServingMl: 240,
     waterCompensationMl: 0,
+    freeSugarGPer100Ml: 0,
     caffeinePerServingMg: 70,
     description: 'Kafein içerir; otomatik ek su hedefi oluşturmaz.',
   },
@@ -101,20 +107,42 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     category: 'caffeine',
     defaultServingMl: 250,
     waterCompensationMl: 0,
-    caffeinePerServingMg: 150,
+    freeSugarGPer100Ml: 11,
+    caffeinePerServingMg: 80,
     description: 'Kafein ve şeker içerir; ek su yerine ölçülü tüketim önerilir.',
   },
   {
     id: 'cola',
-    name: 'Kola / Gazlı İçecek',
+    name: 'Kola (şekerli)',
     emoji: '🥤',
     category: 'caffeine',
     defaultServingMl: 330,
     waterCompensationMl: 0,
+    freeSugarGPer100Ml: 10.6,
     caffeinePerServingMg: 35,
     description: 'Sıvı sağlar ancak yüksek şeker nedeniyle suyun yerini tutmamalıdır.',
   },
 
+  {
+    id: 'cola_zero', name: 'Kola (şekersiz)', emoji: '🥤', category: 'caffeine',
+    defaultServingMl: 330, waterCompensationMl: 0, caffeinePerServingMg: 32,
+    freeSugarGPer100Ml: 0, description: 'Şeker içermez; kafein miktarı ürüne göre değişebilir.',
+  },
+  {
+    id: 'coffee_sweetened', name: 'Şekerli Kahve', emoji: '☕', category: 'caffeine',
+    defaultServingMl: 240, waterCompensationMl: 0, caffeinePerServingMg: 130,
+    freeSugarGPer100Ml: null, description: 'Kafein tahminidir; eklenen şeker bilinmiyorsa sıfır kabul edilmez.',
+  },
+  {
+    id: 'decaf_coffee', name: 'Kafeinsiz Kahve', emoji: '☕', category: 'other',
+    defaultServingMl: 240, waterCompensationMl: 0, caffeinePerServingMg: 3,
+    freeSugarGPer100Ml: 0, description: 'Sade hazırlanmış kahve içindir; az miktarda kafein içerebilir.',
+  },
+  {
+    id: 'tea_sweetened', name: 'Şekerli Çay', emoji: '🍵', category: 'caffeine',
+    defaultServingMl: 200, waterCompensationMl: 0, caffeinePerServingMg: 55,
+    freeSugarGPer100Ml: null, description: 'Kafein tahminidir; eklenen şeker bilinmiyorsa sıfır kabul edilmez.',
+  },
   // ── Alkollü İçecekler ──
   {
     id: 'beer',
@@ -122,9 +150,9 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     emoji: '🍺',
     category: 'alcohol',
     defaultServingMl: 330,
-    waterCompensationMl: 120,
+    waterCompensationMl: 0,
     caffeinePerServingMg: 0,
-    description: 'Alkol vasopressin hormonunu baskılar, böbreklerden su kaybı artar.',
+    description: 'Alkol içerir; yalnızca kayıt edilir, sıvı hedefine sayılmaz.',
   },
   {
     id: 'wine',
@@ -132,9 +160,9 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     emoji: '🍷',
     category: 'alcohol',
     defaultServingMl: 150,
-    waterCompensationMl: 150,
+    waterCompensationMl: 0,
     caffeinePerServingMg: 0,
-    description: '%13 ABV ile net ~100ml sıvı kaybına sebep olabilir.',
+    description: 'Alkol için sabit bir su kaybı veya telafi miktarı hesaplanmaz.',
   },
   {
     id: 'spirit',
@@ -142,9 +170,9 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     emoji: '🍸',
     category: 'alcohol',
     defaultServingMl: 45,
-    waterCompensationMl: 200,
+    waterCompensationMl: 0,
     caffeinePerServingMg: 0,
-    description: 'Rakı, viski, votka — en güçlü diüretik etki. ~%40 ABV.',
+    description: 'Alkolün etkileri su içerek giderilmez; sıvı hedefine sayılmaz.',
   },
 
   // ── Diğer İçecekler ──
@@ -155,8 +183,9 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     category: 'other',
     defaultServingMl: 250,
     waterCompensationMl: 0,
+    freeSugarGPer100Ml: 10,
     caffeinePerServingMg: 0,
-    description: 'Diüretik etkisi yok, hidrasyon sağlar.',
+    description: 'Kaydedilen hacmi sıvı alımına katılır; şeker içeriğine dikkat edin.',
   },
   {
     id: 'milk',
@@ -165,8 +194,9 @@ export const BEVERAGE_CATALOG: BeverageType[] = [
     category: 'other',
     defaultServingMl: 200,
     waterCompensationMl: 0,
+    freeSugarGPer100Ml: 0,
     caffeinePerServingMg: 0,
-    description: 'Elektrolit içeriği sayesinde suydan bile daha iyi hidrate eder.',
+    description: 'Kaydedilen hacmi sıvı alımına katılır; kişisel beslenme tercihlerinizi gözetin.',
   },
 ];
 

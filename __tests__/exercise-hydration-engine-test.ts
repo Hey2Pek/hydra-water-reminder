@@ -14,32 +14,35 @@ const baseInput = {
 };
 
 describe('ExerciseHydrationEngine', () => {
-  it('gives a higher estimate to 4 km than 2 km in the same running time', () => {
+  it('distinguishes pace and energy cost without claiming to measure sweat', () => {
     const slow = calculateExerciseHydration({ ...baseInput, distance: 2 });
     const fast = calculateExerciseHydration({ ...baseInput, distance: 4 });
 
     expect(slow.averageSpeedKmh).toBe(4);
     expect(fast.averageSpeedKmh).toBe(8);
     expect(fast.metValue).toBeGreaterThan(slow.metValue);
-    expect(fast.waterCompensationMl).toBeGreaterThan(slow.waterCompensationMl);
+    expect(fast.waterCompensationMl).toBe(0);
+    expect(slow.waterCompensationMl).toBe(0);
   });
 
-  it('applies only a limited morphology difference at the same weight', () => {
+  it('does not infer a sweat multiplier from body shape', () => {
     const compact = calculateMorphologyFactor(90, 170);
     const tall = calculateMorphologyFactor(90, 190);
 
-    expect(compact).toBeGreaterThan(tall);
+    expect(compact).toBe(1);
+    expect(tall).toBe(1);
     expect(compact).toBeLessThanOrEqual(1.1);
     expect(tall).toBeGreaterThanOrEqual(0.9);
   });
 
-  it('increases the estimate with the saved sweat tendency', () => {
+  it('does not turn a subjective sweat tendency into exact fluid loss', () => {
     const low = calculateExerciseHydration({ ...baseInput, distance: 4, sweatLevel: 'low' });
     const moderate = calculateExerciseHydration({ ...baseInput, distance: 4, sweatLevel: 'moderate' });
     const heavy = calculateExerciseHydration({ ...baseInput, distance: 4, sweatLevel: 'heavy' });
 
-    expect(moderate.waterCompensationMl).toBeGreaterThan(low.waterCompensationMl);
-    expect(heavy.waterCompensationMl).toBeGreaterThan(moderate.waterCompensationMl);
+    expect(moderate.waterCompensationMl).toBe(0);
+    expect(low.waterCompensationMl).toBe(0);
+    expect(heavy.waterCompensationMl).toBe(0);
   });
 
   it('uses a neutral morphology factor when height is missing', () => {
@@ -57,7 +60,7 @@ describe('ExerciseHydrationEngine', () => {
 
     expect(result.isDistanceBased).toBe(false);
     expect(result.intensity).toBe('light');
-    expect(result.waterCompensationMl).toBeGreaterThan(0);
+    expect(result.waterCompensationMl).toBe(0);
   });
 
   it('uses activity-specific MET values for vigorous walking and running', () => {
@@ -76,10 +79,9 @@ describe('ExerciseHydrationEngine', () => {
 
     expect(vigorousWalking.metValue).toBe(5.5);
     expect(vigorousRunning.metValue).toBe(10.5);
-    expect(vigorousWalking.waterCompensationMl).toBe(160);
-    expect(vigorousRunning.waterCompensationMl).toBe(300);
-    expect(vigorousRunning.waterCompensationMl)
-      .toBeGreaterThan(vigorousWalking.waterCompensationMl);
+    expect(vigorousWalking.waterCompensationMl).toBe(0);
+    expect(vigorousRunning.waterCompensationMl).toBe(0);
+    expect(vigorousRunning.metValue).toBeGreaterThan(vigorousWalking.metValue);
   });
 
   it.each([
@@ -91,14 +93,14 @@ describe('ExerciseHydrationEngine', () => {
     'yoga',
     'team_sport',
     'other_exercise',
-  ])('keeps manual intensity estimates ordered for %s', (exerciseId) => {
+  ])('keeps activity energy costs ordered for %s, not hydration prescriptions', (exerciseId) => {
     const estimates = (['light', 'moderate', 'vigorous', 'very_vigorous'] as const)
       .map((manualIntensity) => calculateExerciseHydration({
         ...baseInput,
         exerciseId,
         distance: null,
         manualIntensity,
-      }).waterCompensationMl);
+      }).metValue);
 
     expect(estimates[1]).toBeGreaterThanOrEqual(estimates[0]);
     expect(estimates[2]).toBeGreaterThan(estimates[1]);
@@ -126,7 +128,7 @@ describe('ExerciseHydrationEngine', () => {
     expect(result.paceSecondsPer100m).toBe(180);
   });
 
-  it('caps extreme estimates at 800 ml per hour', () => {
+  it('does not invent a universal safe replacement rate even for extreme inputs', () => {
     const result = calculateExerciseHydration({
       exerciseId: 'team_sport',
       durationMinutes: 120,
@@ -136,7 +138,7 @@ describe('ExerciseHydrationEngine', () => {
       manualIntensity: 'very_vigorous',
     });
 
-    expect(result.isCapped).toBe(true);
-    expect(result.waterCompensationMl).toBe(1600);
+    expect(result.isCapped).toBe(false);
+    expect(result.waterCompensationMl).toBe(0);
   });
 });

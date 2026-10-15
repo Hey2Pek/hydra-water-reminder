@@ -1,43 +1,45 @@
 {
   "expo": {
-    "name": "hydra-app",
+    "name": "Hydra",
     "slug": "hydra-app",
     "version": "1.1.1",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/branding/hydra-icon.png",
+    "locales": {
+      "en": "./locales/en.json",
+      "tr": "./locales/tr.json"
+    },
     "scheme": "hydraapp",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
+      "icon": "./assets/branding/hydra-icon.png",
       "bundleIdentifier": "com.emirhanguler.hydra",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleDevelopmentRegion": "en"
       }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#1B60D1",
+        "foregroundImage": "./assets/branding/hydra-mark.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.emirhanguler.hydra"
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/branding/hydra-icon.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "android": {
-            "image": "./assets/images/splash-icon.png",
-            "imageWidth": 76
-          }
+          "backgroundColor": "#1B60D1",
+          "image": "./assets/branding/hydra-mark.png",
+          "imageWidth": 180,
+          "resizeMode": "contain"
         }
       ],
       [
@@ -50,14 +52,24 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Hydra, bulunduğunuz yerdeki hava koşullarına göre günlük su hedefinizi uyarlamak için yaklaşık konumunuzu kullanır.",
-          "locationAlwaysAndWhenInUsePermission": "Hydra, şehir değiştirdiğinizde yalnızca kalan saatlerin su hedefini güncellemek için konum değişikliklerini arka planda algılar.",
-          "isIosBackgroundLocationEnabled": true,
-          "isAndroidBackgroundLocationEnabled": true,
-          "isAndroidForegroundServiceEnabled": false
+          "locationWhenInUsePermission": "Hydra optionally uses your approximate location to show local weather information. Location does not calculate your personal fluid loss.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false,
+          "locationAlwaysPermission": false
         }
       ],
-      "expo-background-task"
+      [
+        "expo-localization",
+        {
+          "supportedLocales": [
+            "en",
+            "tr"
+          ]
+        }
+      ],
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,

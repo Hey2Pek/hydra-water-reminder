@@ -1,3 +1,4 @@
+import { t, useTranslation } from "../../i18n";
 import React, { useMemo, useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView,
@@ -6,64 +7,23 @@ import {
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
+import { planProgress } from '../../core/fluid-plan';
+import { useGlassScrollPadding } from '../../components/ui/liquid-glass';
 import { useAppStore, getLogicalDate } from '../../store/useAppStore';
-import { Medal, Trophy, ChartPieSlice, Target, Plant, Fire, Lightning, Crown, Star } from 'phosphor-react-native';
+import { Medal, Trophy, ChartPieSlice, Target } from 'phosphor-react-native';
 
 // ─── Motivational messages based on streak ───────────────────
-function getMotivation(streak: number): { icon: React.ReactNode; title: string; subtitle: string } {
-  if (streak === 0) {
-    return {
-      icon: <Target size={32} color="#3B82F6" weight="fill" />,
-      title: 'Yeni bir başlangıç!',
-      subtitle: 'Bugün hedefine ulaşarak serini başlat. Her gün küçük bir adım, büyük bir fark yaratır.',
-    };
-  }
-  if (streak === 1) {
-    return {
-      icon: <Plant size={32} color="#10B981" weight="fill" />,
-      title: 'İlk adım atıldı!',
-      subtitle: 'Harika! İlk günü tamamladın. Yarın da devam ederek serininin büyümesini izle.',
-    };
-  }
-  if (streak <= 3) {
-    return {
-      icon: <Fire size={32} color="#EF4444" weight="fill" />,
-      title: 'Ateşi yak!',
-      subtitle: `${streak} gündür hedefine ulaşıyorsun. Alışkanlık oluşmaya başlıyor!`,
-    };
-  }
-  if (streak <= 7) {
-    return {
-      icon: <Lightning size={32} color="#EAB308" weight="fill" />,
-      title: 'Bir hafta yaklaşıyor!',
-      subtitle: `${streak} günlük seri! Tam bir hafta doldurmak için devam et. Sen yaparsın!`,
-    };
-  }
-  if (streak <= 14) {
-    return {
-      icon: <Trophy size={32} color="#F59E0B" weight="fill" />,
-      title: 'Harika gidiyorsun!',
-      subtitle: `${streak} gündür durmaksızın devam ediyorsun. Bu bir alışkanlık haline geldi!`,
-    };
-  }
-  if (streak <= 30) {
-    return {
-      icon: <Crown size={32} color="#8B5CF6" weight="fill" />,
-      title: 'Kral / Kraliçe!',
-      subtitle: `${streak} günlük muhteşem bir seri! Hidrasyon konusunda bir efsane oluyorsun.`,
-    };
-  }
-  return {
-    icon: <Star size={32} color="#FBBF24" weight="fill" />,
-    title: 'Efsane!',
-    subtitle: `${streak} gündür asla pes etmedin. Bu azim ve kararlılık gerçekten ilham verici!`,
-  };
+function getMotivation(_streak: number): { icon: React.ReactNode; title: string; subtitle: string } {
+  return { icon: <Target size={32} color={colors.primary} weight="fill" />,
+    title: t('Plan serisi'), subtitle: t('Plan yüzdesi ve seri yalnızca kayıtları gösterir; sağlıklı içecek seçimi veya gerçek hidrasyon göstergesi değildir.') };
 }
 
 // ─── Day names ───────────────────────────────────────────────
 const DAY_NAMES_SHORT = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 
 export default function StreakScreen() {
+  const glassBottomPadding = useGlassScrollPadding();
+  const { t } = useTranslation();
   const {
     currentStreak, longestStreak, todayGoalMet,
     history, consumed, dailyGoal,
@@ -92,7 +52,7 @@ export default function StreakScreen() {
     }
   }, [currentStreak, pulseAnim]);
 
-  const motivation = useMemo(() => getMotivation(currentStreak), [currentStreak]);
+  const motivation = getMotivation(currentStreak);
 
   const [weekOffset, setWeekOffset] = useState(0);
 
@@ -165,7 +125,7 @@ export default function StreakScreen() {
         });
       } else {
         const record = history.find((h) => h.date === dateStr);
-        const met = record ? record.consumed >= record.goal : false;
+        const met = record ? record.goal > 0 && record.consumed >= record.goal : false;
         days.push({
           dayName: DAY_NAMES_SHORT[i],
           date: dateStr,
@@ -182,7 +142,7 @@ export default function StreakScreen() {
     const monday = new Date(last7Days[0].date);
     const sunday = new Date(last7Days[6].date);
     
-    const months = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+    const months = [t("Oca"), t("Şub"), t("Mar"), t("Nis"), t("May"), t("Haz"), t("Tem"), t("Ağu"), t("Eyl"), t("Eki"), t("Kas"), t("Ara")];
     
     const monDay = monday.getDate();
     const monMonth = months[monday.getMonth()];
@@ -194,7 +154,7 @@ export default function StreakScreen() {
     } else {
       return `${monDay} ${monMonth} - ${sunDay} ${sunMonth}`;
     }
-  }, [last7Days]);
+  }, [t, last7Days]);
 
   const panResponder = useMemo(() => 
     PanResponder.create({
@@ -214,21 +174,20 @@ export default function StreakScreen() {
   );
 
   // Today's progress percentage
-  const todayProgress = Math.min((consumed / dailyGoal) * 100, 100);
+  const todayProgress = planProgress(consumed, dailyGoal);
 
   return (
     <View style={styles.wrapper}>
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[styles.container, glassBottomPadding !== undefined && { paddingBottom: glassBottomPadding }]}
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>Seri</Text>
+          <Text style={styles.headerTitle}>{t("Plan serisi")}</Text>
           <Text style={styles.headerSubtitle}>
-            Her gün hedefine ulaş, serini koru!
-          </Text>
+            {t('Bu seri kayıtlı sıvı planını gösterir, sağlıklı bir gün veya sade su hedefi anlamına gelmez. Daha fazla içmek için kendinizi zorlamayın.')}</Text>
         </View>
 
         {/* Hero: Big streak number with fire */}
@@ -240,7 +199,7 @@ export default function StreakScreen() {
           </Animated.View>
           <Text style={styles.streakNumber}>{currentStreak}</Text>
           <Text style={styles.streakLabel}>
-            {currentStreak === 1 ? 'gün' : 'gün'} seri
+            {t('günlük seri')}
           </Text>
         </View>
 
@@ -251,7 +210,7 @@ export default function StreakScreen() {
               <Medal size={32} color="#3B82F6" weight="fill" />
             </View>
             <Text style={styles.statValue}>{currentStreak}</Text>
-            <Text style={styles.statLabel}>Mevcut Seri</Text>
+            <Text style={styles.statLabel}>{t("Mevcut Seri")}</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statItem}>
@@ -259,7 +218,7 @@ export default function StreakScreen() {
               <Trophy size={32} color="#F59E0B" weight="fill" />
             </View>
             <Text style={styles.statValue}>{longestStreak}</Text>
-            <Text style={styles.statLabel}>En Uzun Seri</Text>
+            <Text style={styles.statLabel}>{t("En Uzun Seri")}</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statItem}>
@@ -267,14 +226,14 @@ export default function StreakScreen() {
               <ChartPieSlice size={32} color="#10B981" weight="fill" />
             </View>
             <Text style={styles.statValue}>{Math.round(todayProgress)}%</Text>
-            <Text style={styles.statLabel}>Bugün</Text>
+            <Text style={styles.statLabel}>{t("Bugün")}</Text>
           </View>
         </View>
 
         {/* Current Week */}
         <View style={styles.weekSection} {...panResponder.panHandlers}>
           <Text style={styles.sectionLabel}>
-            {weekOffset === 0 ? 'BU HAFTA' : weekOffset === -1 ? 'GEÇEN HAFTA' : 'GEÇMİŞ'}
+            {weekOffset === 0 ? t("BU HAFTA") : weekOffset === -1 ? t("GEÇEN HAFTA") : t("GEÇMİŞ")}
           </Text>
           <Text style={styles.weekDateRange}>{weekDateRange}</Text>
           <View style={styles.weekRow}>
@@ -296,7 +255,7 @@ export default function StreakScreen() {
                   styles.dayName,
                   day.met === null && styles.dayNameToday,
                 ]}>
-                  {day.dayName}
+                  {t(day.dayName)}
                 </Text>
               </View>
             ))}
@@ -308,8 +267,8 @@ export default function StreakScreen() {
           <View style={styles.motivationIconContainer}>
             {motivation.icon}
           </View>
-          <Text style={styles.motivationTitle}>{motivation.title}</Text>
-          <Text style={styles.motivationSubtitle}>{motivation.subtitle}</Text>
+          <Text style={styles.motivationTitle}>{t(motivation.title)}</Text>
+          <Text style={styles.motivationSubtitle}>{t(motivation.subtitle)}</Text>
         </View>
 
         {/* Bottom spacer */}

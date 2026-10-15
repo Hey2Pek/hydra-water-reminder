@@ -24,8 +24,8 @@ const profile: UserProfile = {
 };
 
 describe('HydrationEngine', () => {
-  it('calculates the physical base goal from body weight', () => {
-    expect(HydrationEngine.calculateBaseGoal(profile)).toBe(2100);
+  it('uses the explicit general reference instead of multiplying body weight', () => {
+    expect(HydrationEngine.calculateBaseGoal(profile)).toBe(1800);
   });
 
   it('keeps the adult demographic floor for a low body weight', () => {
@@ -36,14 +36,14 @@ describe('HydrationEngine', () => {
     })).toBe(2000);
   });
 
-  it('adds only the current hour weather estimate in the compatibility API', () => {
+  it('does not infer a numeric personal loss from current weather', () => {
     const goal = HydrationEngine.calculateDynamicGoal(2000, profile, {
       temperature: 32,
       humidity: 25,
       steps: 0,
     });
 
-    expect(goal).toBe(2014);
+    expect(goal).toBe(2000);
   });
 
   it('keeps wake-up minutes in generated time slots', () => {
@@ -111,7 +111,7 @@ describe('WeatherExposureEngine', () => {
     );
   });
 
-  it('caps an extreme full-day weather estimate', () => {
+  it('does not prescribe extra fluid from extreme weather alone', () => {
     const extremeForecast = Array.from({ length: 24 }, (_, hour) => ({
       timestamp: at(hour),
       temperature: 50,
@@ -127,7 +127,7 @@ describe('WeatherExposureEngine', () => {
       now: at(0),
     });
 
-    expect(plan.adjustmentMl).toBe(750);
+    expect(plan.adjustmentMl).toBe(0);
   });
 
   it('detects Bursa and Istanbul as a meaningful location change', () => {

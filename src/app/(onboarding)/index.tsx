@@ -1,13 +1,16 @@
+import { useTranslation } from "../../i18n";
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, Dimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
+import { GlassPrimaryButton } from '../../components/ui/glass-primary-button';
 
 const { height } = Dimensions.get('window');
 
 export default function WelcomeScreen() {
+  const { t } = useTranslation();
   const router = useRouter();
 
   return (
@@ -17,25 +20,16 @@ export default function WelcomeScreen() {
 
       <View style={styles.content}>
         <Text style={styles.label}>HYDRA</Text>
-        <Text style={styles.title}>Sizin bedeniniz.{'\n'}Sizin ritminiz.{'\n'}Sizin suyunuz.</Text>
+        <Text style={styles.title}>{t("Sizin bedeniniz.")}{'\n'}{t("Sizin ritminiz.")}{'\n'}{t("Sizin suyunuz.")}</Text>
         <Text style={styles.subtitle}>
-          Sadece bir hatırlatıcı değil — hayatınıza uyum sağlayan
-          yapay zeka destekli akıllı bir hidrasyon motoru.
-        </Text>
+          {t("Su içme alışkanlığınızı takip edin; profilinize ve günlük koşullara göre tahmini bir hedef oluşturun.")}</Text>
       </View>
 
       <View style={styles.footer}>
-        <TouchableOpacity
-          style={styles.button}
-          onPress={() => router.push('/(onboarding)/physical')}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.buttonText}>Başlayın</Text>
-        </TouchableOpacity>
+        <GlassPrimaryButton style={styles.button} textStyle={styles.buttonText} label={t("Başlayın")} onPress={() => router.push('/(onboarding)/physical')} />
 
         <Text style={styles.footerNote}>
-          2 dakikadan az sürer
-        </Text>
+          {t("2 dakikadan az sürer")}</Text>
       </View>
     </View>
   );

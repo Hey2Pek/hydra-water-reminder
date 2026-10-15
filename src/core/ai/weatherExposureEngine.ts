@@ -28,7 +28,6 @@ export interface WeatherExposurePlan {
 }
 
 const HOUR_MS = 60 * 60 * 1000;
-const MAX_DAILY_WEATHER_ADJUSTMENT_ML = 750;
 
 function parseClock(value: string, fallback: string): { hour: number; minute: number } {
   const [rawHour, rawMinute] = (value || fallback).split(':').map(Number);
@@ -55,34 +54,10 @@ export function getWakingWindow(
   return { startAt: start.getTime(), endAt: end.getTime() };
 }
 
-/**
- * A deliberately conservative wellness estimate, not a clinical prescription.
- * Apparent temperature already combines heat, humidity, wind and radiation.
- * The 0.35 exposure factor avoids assuming the user spends the whole hour outdoors.
- */
+/** Compatibility only: weather cannot measure exposure or personal sweat loss. */
 export function calculateHourlyWeatherAdjustment(
-  apparentTemperature: number,
-  humidity: number,
-  durationHours = 1
-): number {
-  if (!Number.isFinite(apparentTemperature) || !Number.isFinite(humidity) || durationHours <= 0) {
-    return 0;
-  }
-
-  let outdoorRate = 0;
-  if (apparentTemperature >= 38) {
-    outdoorRate = Math.min(180, 112 + (apparentTemperature - 38) * 15);
-  } else if (apparentTemperature >= 32) {
-    outdoorRate = 40 + (apparentTemperature - 32) * 12;
-  } else if (apparentTemperature >= 27) {
-    outdoorRate = (apparentTemperature - 27) * 8;
-  }
-
-  // Very dry air can modestly increase respiratory and skin water loss.
-  if (humidity < 25) outdoorRate += 10;
-
-  return Math.max(0, Math.round(outdoorRate * 0.35 * durationHours));
-}
+  _apparentTemperature: number, _humidity: number, _durationHours = 1
+): number { return 0; }
 
 function buildSlots(
   hourly: HourlyWeatherPoint[],
@@ -115,10 +90,7 @@ function buildSlots(
   });
 }
 
-function capAdjustment(slots: WeatherExposureSlot[]): number {
-  const total = slots.reduce((sum, slot) => sum + slot.adjustmentMl, 0);
-  return Math.min(MAX_DAILY_WEATHER_ADJUSTMENT_ML, Math.max(0, Math.round(total)));
-}
+function capAdjustment(_slots: WeatherExposureSlot[]): number { return 0; }
 
 export function createDailyExposurePlan(args: {
   date: string;
@@ -156,16 +128,15 @@ export function reviseExposurePlanForLocation(args: {
 
   for (const slot of args.existing.slots) {
     if (slot.endAt <= changedAt) {
-      lockedSlots.push({ ...slot, status: 'locked' });
+      lockedSlots.push({ ...slot, adjustmentMl: 0, status: 'locked' });
       continue;
     }
 
     if (slot.startAt < changedAt && slot.endAt > changedAt) {
-      const lockedDuration = (changedAt - slot.startAt) / (slot.endAt - slot.startAt);
       lockedSlots.push({
         ...slot,
         endAt: changedAt,
-        adjustmentMl: Math.max(0, Math.round(slot.adjustmentMl * lockedDuration)),
+        adjustmentMl: 0,
         status: 'locked',
       });
     }
