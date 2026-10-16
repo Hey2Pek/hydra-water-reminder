@@ -1,3 +1,4 @@
+import { useDurableSave } from '../../components/use-durable-save';
 import { useTranslation } from "../../i18n";
 import React, { useState } from 'react';
 import {
@@ -59,7 +60,8 @@ export default function SleepScreen() {
   const wakeDisplay = `${clampHour(wakeHour)}:${clampMin(wakeMin)}`;
   const bedDisplay = `${clampHour(bedHour)}:${clampMin(bedMin)}`;
 
-  const handleContinue = () => {
+  const durable = useDurableSave(() => router.push('/(onboarding)/generating'));
+  const handleContinue = () => durable.save(() => {
     updateProfile({ wakeUpTime: wakeDisplay, bedTime: bedDisplay });
 
     let customVal = 1.5;
@@ -71,8 +73,7 @@ export default function SleepScreen() {
     }
 
     setNotificationFrequency(frequency, frequency === 'custom' ? customVal : undefined);
-    router.push('/(onboarding)/location');
-  };
+  });
 
   return (
     <KeyboardAvoidingView
@@ -86,7 +87,7 @@ export default function SleepScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.header}>
-          <Text style={styles.step}>03 / 05</Text>
+          <Text style={styles.step}>03 / 04</Text>
           <Text style={styles.title}>{t("Uyku düzeniniz")}</Text>
           <Text style={styles.subtitle}>
             {t("Su tüketiminizi uyanık olduğunuz saatlere dağıtacağız — siz uyurken rahatsız etmeyeceğiz.")}</Text>
@@ -218,7 +219,7 @@ export default function SleepScreen() {
           )}
         </View>
 
-        <GlassPrimaryButton style={styles.button} textStyle={styles.buttonText} label={t("Devam Et")} onPress={handleContinue} />
+        <GlassPrimaryButton style={styles.button} textStyle={styles.buttonText} label={t("Devam Et")} onPress={handleContinue} disabled={durable.busy} />
       </ScrollView>
     </KeyboardAvoidingView>
   );

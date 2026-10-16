@@ -1,3 +1,5 @@
+import { getLanguage, getLocale, t, useLanguageStore } from '../src/i18n';
+import { zustandStorage } from '../src/db/storage';
 let mockDeviceLanguage = 'tr';
 jest.mock('expo-localization', () => ({ getLocales: () => [{ languageCode: mockDeviceLanguage }] }));
 jest.mock('../src/db/storage', () => {
@@ -8,8 +10,6 @@ jest.mock('../src/db/storage', () => {
     removeItem: jest.fn(async (key: string) => { values.delete(key); }),
   } };
 });
-import { getLanguage, getLocale, t, useLanguageStore } from '../src/i18n';
-import { zustandStorage } from '../src/db/storage';
 
 beforeEach(async () => {
   await useLanguageStore.persist.clearStorage();

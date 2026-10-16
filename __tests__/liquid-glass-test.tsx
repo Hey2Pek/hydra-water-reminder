@@ -51,7 +51,7 @@ test.each(['system', 'api', 'binary'] as const)('keeps the original surface when
   await act(async () => { await Promise.resolve(); });
   expect(native(tree)).toHaveLength(0);
   const fallback = tree.root.findAllByType(View).find((node) => node.props.testID === 'surface')!;
-  expect(StyleSheet.flatten(fallback.props.style)).toEqual(legacy);
+  expect(StyleSheet.flatten(fallback.props.style)).toEqual({ ...legacy, backgroundColor: '#FFFFFF' });
   expect(fallback.props.tintColor).toBeUndefined();
   expect(AccessibilityInfo.isReduceTransparencyEnabled).not.toHaveBeenCalled();
   act(() => tree.unmount());

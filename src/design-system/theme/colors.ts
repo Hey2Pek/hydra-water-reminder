@@ -34,6 +34,7 @@ export const colors = {
   glassPressed: 'rgba(255, 255, 255, 0.12)',
 
   // Gradient stops for progress ring
+  progressLight: '#5CBAF2',
   gradientStart: '#1B60D1',
   gradientEnd: '#107C74',
 

@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import * as NotificationsModule from 'expo-notifications';
 import { useAppStore } from '../../store/useAppStore';
 import { getLogicalDate } from '../logical-date';
-import { createReminderPlan, goalMetToday, MAX_PENDING_REMINDERS, ownsReminder, remindersEnabled } from './reminder-plan';
+import { createReminderPlan, goalMetToday, MAX_PENDING_REMINDERS, ownsReminder, remindersEnabled, REMINDER_TITLE } from './reminder-plan';
 
 let Notifications: typeof NotificationsModule | null = null;
 if (Platform.OS !== 'web') {
@@ -122,7 +122,7 @@ export class NotificationManager {
         const reminder = desired.get(request.identifier);
         if (reminder && request.content.data?.planVersion === 2 &&
           request.content.data?.logicalDate === reminder.logicalDate &&
-          request.content.title === t('Su İçme Hatırlatması 💧') && request.content.body === t(reminder.message)) {
+          request.content.title === t(REMINDER_TITLE) && request.content.body === t(reminder.message)) {
           retained.add(request.identifier);
         } else await Notifications.cancelScheduledNotificationAsync(request.identifier);
       }
@@ -133,7 +133,7 @@ export class NotificationManager {
         await Notifications.scheduleNotificationAsync({
           identifier: reminder.identifier,
           content: {
-            title: t('Su İçme Hatırlatması 💧'), body: t(reminder.message), sound: true,
+            title: t(REMINDER_TITLE), body: t(reminder.message), sound: true,
             data: { type: 'reminder', logicalDate: reminder.logicalDate, planVersion: 2 },
           },
           trigger: {

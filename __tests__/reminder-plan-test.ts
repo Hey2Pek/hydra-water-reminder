@@ -8,6 +8,14 @@ const state: ReminderState = {
   consumed: 0, dailyGoal: 2700, lastResetDate: getLogicalDate(now),
   userProfile: { wakeUpTime: '07:00', bedTime: '23:00' },
 };
+test.each(['high', 'normal', 'low', 'custom'])('cycles through all six warm messages with %s frequency without changing reminder times', notificationFrequency => {
+  const input = { ...state, notificationFrequency };
+  const plan = createReminderPlan(input, new Date(2026, 9, 14, 6, 0));
+  const today = plan.filter(item => item.logicalDate === '2026-10-14');
+  expect(today.slice(0, 6).map(item => item.message)).toEqual(REMINDER_MESSAGES);
+  expect(today[0].date.getHours()).toBe(7);
+  expect(today[1].date.getTime() - today[0].date.getTime()).toBe(reminderIntervalMinutes(input) * 60000);
+});
 it('uses neutral copy at zero, halfway and near the target; never invents progress', () => {
   for (const consumed of [0, 1350, 2650]) {
     const plan = createReminderPlan({ ...state, consumed }, now);
@@ -90,7 +98,10 @@ it('keeps actual local reminder times out of the quiet window on clock-change da
   expect(plan.every((item) => item.date.getHours() >= 1 && item.date.getHours() < 3)).toBe(true);
 });
 
-it('does not schedule amount-oriented reminders in tracking-only mode', () => {
-  expect(createReminderPlan({ ...state, dailyGoal: 0 }, now)).toEqual([]);
+it('schedules neutral reminders in tracking-only mode without a false completion', () => {
+  const plan = createReminderPlan({ ...state, dailyGoal: 0 }, now);
+  expect(plan.length).toBeGreaterThan(0);
+  expect(plan[0].logicalDate).toBe(getLogicalDate(now));
+  expect(plan.every(item => REMINDER_MESSAGES.includes(item.message as typeof REMINDER_MESSAGES[number]))).toBe(true);
   expect(goalMetToday({ ...state, dailyGoal: 0 }, now)).toBe(false);
 });

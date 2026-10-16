@@ -9,6 +9,8 @@ export const typography = {
   },
   sizes: {
     display: 48,
+    progressValue: 58,
+    tabLabel: 11,
     h1: 32,
     h2: 24,
     h3: 20,

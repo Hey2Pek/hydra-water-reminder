@@ -2,6 +2,7 @@ import React, { createContext, use, useEffect, useState } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { colors } from '../../design-system/theme/colors';
 import { glassLayout, spacing } from '../../design-system/theme/spacing';
 import type { AdaptiveGlassSurfaceProps, LiquidGlassProviderProps } from './liquid-glass.types';
 
@@ -33,14 +34,13 @@ export function LiquidGlassProvider({ children }: LiquidGlassProviderProps) {
 
 export function useLiquidGlass() { return use(GlassContext); }
 export function useGlassScrollPadding(): number | undefined {
-  const enabled = useLiquidGlass();
   const insets = useSafeAreaInsets();
-  return enabled ? glassLayout.tabHeight + Math.max(insets.bottom, spacing.sm) + spacing.xxl : undefined;
+  return glassLayout.tabHeight + Math.max(insets.bottom, spacing.sm) + spacing.xs + spacing.xxl;
 }
 
-export function AdaptiveGlassSurface({ glassStyle, isInteractive = false, tintColor, style, ...props }: AdaptiveGlassSurfaceProps) {
+export function AdaptiveGlassSurface({ glassStyle, effectStyle = 'regular', isInteractive = false, tintColor, style, ...props }: AdaptiveGlassSurfaceProps) {
   const enabled = useLiquidGlass();
-  if (!enabled) return <View {...props} style={style} />;
-  return <GlassView {...props} glassEffectStyle="regular" colorScheme="light" isInteractive={isInteractive} tintColor={tintColor}
+  if (!enabled) return <View {...props} style={[style, { backgroundColor: colors.surface }]} />;
+  return <GlassView {...props} glassEffectStyle={effectStyle} colorScheme="light" isInteractive={isInteractive} tintColor={tintColor}
     style={[style, { backgroundColor: 'transparent', borderWidth: 0 }, glassStyle]} />;
 }

@@ -1,27 +1,24 @@
+import { useDurableSave } from '../../components/use-durable-save';
 import { useTranslation } from '../../i18n';
-import React, { useEffect, useMemo } from 'react';
+import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
-import { FluidPlanSettings } from '../../components/FluidPlanSettings';
+
 import { GlassPrimaryButton } from '../../components/ui/glass-primary-button';
 import { useAppStore } from '../../store/useAppStore';
-import { HydrationEngine } from '../../core/ai/hydrationEngine';
+
 
 
 export default function GeneratingScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const profile = useAppStore((state) => state.userProfile);
-  const setBaseGoal = useAppStore((state) => state.setBaseGoal);
   const generatedGoal = useAppStore((state) => state.dailyGoal);
-  const baseline = useMemo(() => HydrationEngine.calculateDynamicGoal(
-    HydrationEngine.calculateBaseGoal(profile), profile
-  ), [profile]);
-
-  useEffect(() => { setBaseGoal(baseline); }, [baseline, setBaseGoal]);
+  const calculateGoal = useAppStore((state) => state.useCalculatedWaterGoal);
+  const durable = useDurableSave(() => router.push('/(onboarding)/permissions'));
+  React.useEffect(() => { calculateGoal(); }, [calculateGoal]);
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.background }}
@@ -29,29 +26,29 @@ export default function GeneratingScreen() {
       contentContainerStyle={[styles.container, { flex: undefined, flexGrow: 1 }]}
     >
       <View style={styles.content}>
-        <Text style={styles.step}>05 / 05</Text>
-        <Text style={styles.title}>{t('Planınız hazır.')}</Text>
+        <Text style={styles.step}>04 / 04</Text>
+        <Text style={styles.title}>{t(generatedGoal > 0 ? 'Planınız hazır.' : 'Takibe hazırsınız.')}</Text>
         <Text style={[styles.stepText, styles.stepTextActive, { marginBottom: spacing.lg }]}>
-          {t('Başlangıç planınız referans verilere dayanır. Kişisel ihtiyaç ölçümü değildir; istediğinizde değiştirebilir veya hedefsiz izleyebilirsiniz.')}
+          {t(generatedGoal > 0 ? 'Başlangıç su hedefiniz hazır. Ayarlardan değiştirebilirsiniz.' : 'Bu profil için yetişkin hesabı kullanılmaz. Ayarlardan size uygun hedefi seçebilirsiniz.')}
         </Text>
         <View style={styles.resultCard}>
-          <Text style={styles.resultLabel}>{t('REFERANS SIVI PLANINIZ')}</Text>
+          <Text style={styles.resultLabel}>{t('GÜNLÜK SU HEDEFİNİZ')}</Text>
           <View style={styles.resultRow}>
             <Text selectable style={styles.resultNumber}>{generatedGoal > 0 ? generatedGoal : '—'}</Text>
             <Text style={styles.resultUnit}>ml</Text>
           </View>
           <Text style={styles.resultNote}>
-            {t('Sade su ayrı gösterilir. Alkolsüz içecekler sıvı kaydına eklenir; şeker ve kafein ayrıca değerlendirilir. Besinler kaydedilmez.')}
+            {t('Bu bir başlangıç tahminidir, tıbbi öneri değildir.')}
           </Text>
           <Text style={styles.dynamicNote}>
-            {t('Planı tamamlamak için kendinizi zorlamayın. Eksik kayıt gerçek sıvı açığı değildir; fazla şeker veya kafein suyla telafi edilmez.')}
+            {t('Hedefe ulaşmak için kendinizi zorlamayın.')}
           </Text>
         </View>
-        <FluidPlanSettings />
+
       </View>
       <View style={styles.footer}>
         <GlassPrimaryButton style={styles.button} textStyle={styles.buttonText}
-          label={t('Devam Et')} onPress={() => router.push('/(onboarding)/permissions')} />
+          label={t('Devam Et')} onPress={() => durable.save(() => {})} disabled={durable.busy} />
       </View>
     </ScrollView>
   );

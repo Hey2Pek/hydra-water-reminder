@@ -2,7 +2,8 @@ import { useTranslation, useLanguageStore } from "../../i18n";
 import React, { useState } from 'react';
 import { CaretRight } from 'phosphor-react-native';
 import Constants from 'expo-constants';
-import { FluidPlanSettings } from '../../components/FluidPlanSettings';
+import { useDurableSave } from '../../components/use-durable-save';
+import { WeatherAttribution } from '../../components/weather-attribution';
 import {
   View, Text, StyleSheet, ScrollView,
   TouchableOpacity, Switch, Alert, Modal,
@@ -14,7 +15,7 @@ import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
 import { AdaptiveGlassSurface, useLiquidGlass, useGlassScrollPadding } from '../../components/ui/liquid-glass';
-import { useAppStore, Gender, ActivityLevel, NotificationFrequency } from '../../store/useAppStore';
+import { useAppStore, flushAppStore, Gender, ActivityLevel, NotificationFrequency } from '../../store/useAppStore';
 import { useRouter } from 'expo-router';
 import { validatePhysicalProfile } from '../../core/profile-validation';
 import { NotificationManager } from '../../core/notifications/notificationManager';
@@ -74,7 +75,7 @@ export default function SettingsScreen() {
     notificationsEnabled, setNotificationsEnabled,
     notificationFrequency, customNotificationInterval, setNotificationFrequency,
     resetAll, updateProfile,
-    todayBeverageLogs, todayExerciseLogs,
+    todayExerciseLogs,
     locationMode,
     weatherTemp, weatherHumidity, weatherApparentTemp,
     setLocationMode, disableLocationAdaptation,
@@ -217,25 +218,31 @@ export default function SettingsScreen() {
     setActiveModal('editFrequency');
   };
 
+  const profileSave = useDurableSave(closeModal);
+  const frequencySave = useDurableSave(closeModal);
+  const [saveError, setSaveError] = useState(false);
+  const [savingLifestyle, setSavingLifestyle] = useState(false);
+
   const savePhysicalProfile = () => {
     setProfileSaveAttempted(true);
     if (!physicalValidation.valid) return;
     const updates = physicalValidation.values;
 
-    updateProfile(updates);
-
-    closeModal();
+    return profileSave.save(() => updateProfile(updates));
   };
 
   const saveLifestyleProfile = async () => {
+    if (savingLifestyle) return;
+    setSavingLifestyle(true); setSaveError(false);
+    try {
     const selectedCity = editCity || editCustomCity;
     const cityChanged = Boolean(selectedCity && selectedCity !== userProfile.city);
     const updates = {
       activityLevel: editActivity,
 
       city: selectedCity,
-      wakeUpTime: `${wakeHour.padStart(2, '0')}:${wakeMin.padStart(2, '0')}`,
-      bedTime: `${bedHour.padStart(2, '0')}:${bedMin.padStart(2, '0')}`,
+      wakeUpTime: `${clampHour(wakeHour)}:${clampMin(wakeMin)}`,
+      bedTime: `${clampHour(bedHour)}:${clampMin(bedMin)}`,
     };
     
     updateProfile(updates);
@@ -258,7 +265,8 @@ export default function SettingsScreen() {
       }
     }
     
-    closeModal();
+    await flushAppStore(); closeModal();
+    } catch { setSaveError(true); } finally { setSavingLifestyle(false); }
   };
 
   const handleLocationRefresh = async () => {
@@ -294,13 +302,12 @@ export default function SettingsScreen() {
   const saveFrequency = () => {
     let customVal = 1.5;
     if (editFreq === 'custom') {
-      const h = parseInt(editCustomHour, 10) || 0;
-      const m = parseInt(editCustomMin, 10) || 0;
+      const h = Number(clampHour(editCustomHour));
+      const m = Number(clampMin(editCustomMin));
       customVal = h + m / 60;
       if (customVal < 0.25) customVal = 0.25; // min 15 minutes
     }
-    setNotificationFrequency(editFreq, editFreq === 'custom' ? customVal : undefined);
-    closeModal();
+    return frequencySave.save(() => setNotificationFrequency(editFreq, editFreq === 'custom' ? customVal : undefined));
   };
 
   const handleResetOnboarding = () => {
@@ -314,10 +321,10 @@ export default function SettingsScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await disableBackgroundLocationTracking();
-            } finally {
+              try { await disableBackgroundLocationTracking(); } catch { /* Consent is cleared locally below. */ }
               resetAll();
-            }
+              await flushAppStore();
+            } catch { setSaveError(true); }
           },
         },
       ]
@@ -409,7 +416,8 @@ export default function SettingsScreen() {
               value={t("{0}° · hissedilen {1}° · %{2}", { 0: weatherTemp, 1: weatherApparentTemp ?? weatherTemp, 2: weatherHumidity ?? 0 })}
             />
           )}
-          <Text style={[styles.settingHint, { padding: spacing.md }]}>{t('Hava bilgisi isteğe bağlıdır. Arka planda konum takibi yapılmaz; günlük plan hava ile otomatik artırılmaz.')}</Text>
+          {weatherTemp !== null && <View style={{ paddingHorizontal: spacing.md }}><WeatherAttribution /></View>}
+          <Text style={[styles.settingHint, { padding: spacing.md }]}>{t('Hava bilgisi isteğe bağlıdır.')}</Text>
           <TouchableOpacity
             style={[styles.settingRow, locationMode === 'off' && { borderBottomWidth: 0 }]}
             onPress={handleLocationRefresh}
@@ -438,11 +446,11 @@ export default function SettingsScreen() {
       <View style={styles.section}>
         <Text style={styles.sectionLabel}>{t("HİDRASYON")}</Text>
         <View style={styles.card}>
-          <SettingRow label={t("Referans / kişisel plan")} value={dailyGoal > 0 ? `${baseGoal} ml` : t("Hedefsiz izleme")} />
-          <FluidPlanSettings />
-          {todayBeverageLogs.length > 0 && (
-            <SettingRow label={t("Bugünkü İçecekler")} value={t("{0} içecek", { 0: todayBeverageLogs.length })} />
-          )}
+          <SettingRow label={t("Günlük Su Hedefi")} value={dailyGoal > 0 ? `${dailyGoal} ml` : t("Hedefsiz izleme")} />
+          {dailyGoal > baseGoal && <Text style={{ paddingHorizontal: spacing.md, paddingBottom: spacing.sm, color: colors.textSecondary }}>{t('+{0} ml egzersiz', { 0: dailyGoal - baseGoal })}</Text>}
+          <TouchableOpacity style={styles.settingRow} onPress={() => router.push('/water-goal')}>
+            <Text style={styles.settingLabel}>{t("Hedefi Düzenle")}</Text><Text style={styles.editArrow}>›</Text>
+          </TouchableOpacity>
           {todayExerciseLogs.length > 0 && (
             <SettingRow label={t("Bugünkü Egzersiz")} value={t("{0} dk", { 0: todayExerciseLogs.reduce((s, l) => s + l.durationMinutes, 0) })} />
           )}
@@ -511,6 +519,8 @@ export default function SettingsScreen() {
         </TouchableOpacity>
       </View>
 
+      <View style={styles.card}><TouchableOpacity style={[styles.settingRow, { borderBottomWidth: 0 }]} onPress={() => router.push('/privacy')}><Text style={styles.settingLabel}>{t('Gizlilik politikası')}</Text><Text style={styles.editArrow}>›</Text></TouchableOpacity></View>
+      {(profileSave.failed || frequencySave.failed || saveError) && <Text accessibilityRole="alert" style={styles.profileError}>{t('Kaydedilemedi. Tekrar deneyin.')}</Text>}
       <Text style={styles.version}>Hydra v{Constants.expoConfig?.version ?? '1.1.1'}</Text>
 
       <Modal
@@ -566,12 +576,13 @@ export default function SettingsScreen() {
             )}
             </ScrollView>
 
+            {profileSave.failed && <Text accessibilityRole="alert" style={styles.profileError}>{t('Kaydedilemedi. Tekrar deneyin.')}</Text>}
             {/* Actions */}
             <View style={styles.modalButtons}>
               <TouchableOpacity style={styles.cancelButton} onPress={closeModal}>
                 <Text style={styles.cancelButtonText}>{t("Vazgeç")}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.saveButton} onPress={savePhysicalProfile}>
+              <TouchableOpacity style={styles.saveButton} onPress={savePhysicalProfile} disabled={profileSave.busy}>
                 <Text style={styles.saveButtonText}>{t("Değişiklikleri Kaydet")}</Text>
               </TouchableOpacity>
             </View>
@@ -704,12 +715,13 @@ export default function SettingsScreen() {
               <View style={{ height: 40 }} />
             </ScrollView>
 
+            {saveError && <Text accessibilityRole="alert" style={styles.profileError}>{t('Kaydedilemedi. Tekrar deneyin.')}</Text>}
             {/* Actions */}
             <View style={styles.modalButtons}>
               <TouchableOpacity style={styles.cancelButton} onPress={closeModal}>
                 <Text style={styles.cancelButtonText}>{t("Vazgeç")}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.saveButton} onPress={saveLifestyleProfile}>
+              <TouchableOpacity style={styles.saveButton} onPress={saveLifestyleProfile} disabled={savingLifestyle}>
                 <Text style={styles.saveButtonText}>{t("Değişiklikleri Kaydet")}</Text>
               </TouchableOpacity>
             </View>
@@ -799,11 +811,12 @@ export default function SettingsScreen() {
               )}
             </View>
 
+            {frequencySave.failed && <Text accessibilityRole="alert" style={styles.profileError}>{t('Kaydedilemedi. Tekrar deneyin.')}</Text>}
             <View style={[styles.modalButtons, { marginTop: spacing.xl }]}>
               <TouchableOpacity style={styles.cancelButton} onPress={closeModal}>
                 <Text style={styles.cancelButtonText}>{t("Vazgeç")}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.saveButton} onPress={saveFrequency}>
+              <TouchableOpacity style={styles.saveButton} onPress={saveFrequency} disabled={frequencySave.busy}>
                 <Text style={styles.saveButtonText}>{t("Kaydet")}</Text>
               </TouchableOpacity>
             </View>

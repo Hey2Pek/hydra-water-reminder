@@ -1,21 +1,31 @@
+import { StatusBar } from 'expo-status-bar';
 import { Stack, useRouter, useSegments } from 'expo-router';
+import { QuickAddBridge } from '../components/quick-add-bridge';
 import { useAppStore } from '../store/useAppStore';
 import { colors } from '../design-system/theme/colors';
 import { LiquidGlassProvider, useLiquidGlass } from '../components/ui/liquid-glass';
 import { useCallback, useEffect, useRef } from 'react';
-import { AppState, type AppStateStatus } from 'react-native';
+import { AppState, Pressable, Text, View, type AppStateStatus } from 'react-native';
+import { StorageStatus, useStorageHealth } from '../components/storage-status';
+import { storageHealth } from '../db/storage';
 import { NotificationManager } from '../core/notifications/notificationManager';
 import { refreshStoredLocation } from '../core/location/locationService';
 import { disableBackgroundLocationTracking } from '../core/location/locationTasks';
-import { useLanguage, useLanguageStore, useDeviceLanguageSync } from '../i18n';
+import { useLanguage, useLanguageStore, useDeviceLanguageSync, t } from '../i18n';
 
 const WEATHER_REFRESH_INTERVAL = 60 * 60 * 1000;
 
 export default function RootLayout() {
-  return <LiquidGlassProvider><RootNavigator /></LiquidGlassProvider>;
+  return <LiquidGlassProvider><StatusBar style="dark" /><RootNavigator /></LiquidGlassProvider>;
 }
 
 function RootNavigator() {
+  const storageIssues = useStorageHealth();
+  const readFailed = Object.values(storageIssues).includes('read');
+  const retryReads = async () => {
+    if (storageHealth.getSnapshot()['hydra-app-storage'] === 'read') await useAppStore.persist.rehydrate();
+    if (storageHealth.getSnapshot()['hydra-language'] === 'read') await useLanguageStore.persist.rehydrate();
+  };
   const glass = useLiquidGlass();
   const language = useLanguage();
   const languageHydrated = useLanguageStore((state) => state.hydrated);
@@ -139,9 +149,13 @@ function RootNavigator() {
     }
   }, [hasHydrated, isOnboarded, router, segments]);
 
+  if (readFailed) return <StorageStatus blocking retryReads={retryReads} />;
   if (!hasHydrated || !languageHydrated) return null;
 
   return (
+    <View style={{ flex: 1 }}>
+    <StorageStatus blocking={false} retryReads={retryReads} />
+    <QuickAddBridge />
     <Stack
       screenOptions={{
         headerShown: false,
@@ -151,9 +165,21 @@ function RootNavigator() {
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />
-      <Stack.Screen name="engine-info" options={{ animation: 'slide_from_bottom' }} />
+      {([
+        ['add-water', 'Ekle'], ['water-goal', 'Günlük su hedefi'], ['exercise', 'Egzersiz'], ['reminders', 'Hatırlatma saatleri'],
+      ] as const).map(([name, title]) => <Stack.Screen key={name} name={name} options={{
+        presentation: 'formSheet', headerShown: name !== 'add-water', title: t(title), sheetGrabberVisible: true,
+        sheetAllowedDetents: name === 'add-water' ? [0.6, 1] : [0.75, 1],
+        sheetCornerRadius: 28,
+        contentStyle: { backgroundColor: glass ? 'transparent' : name === 'add-water' || name === 'exercise' ? colors.surface : colors.background },
+        headerTransparent: glass, headerShadowVisible: false,
+        headerRight: () => <Pressable accessibilityRole="button" onPress={() => router.back()}><Text style={{ color: colors.primary }}>{t('Kapat')}</Text></Pressable>,
+      }} />)}
+      <Stack.Screen name="engine-info" options={{ headerShown: true, title: t('Hydra hakkında'), headerShadowVisible: false }} />
+      <Stack.Screen name="privacy" options={{ headerShown: true, title: t('Gizlilik politikası'), headerShadowVisible: false }} />
       <Stack.Screen name="language" options={{ headerShown: true, headerStyle: { backgroundColor: colors.background }, headerTintColor: colors.textPrimary, headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="+not-found" />
     </Stack>
+    </View>
   );
 }

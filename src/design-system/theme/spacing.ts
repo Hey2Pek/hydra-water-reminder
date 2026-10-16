@@ -1,6 +1,9 @@
 export const spacing = {
   xs: 4,
   sm: 8,
+  smPlus: 12,
+  mdPlus: 20,
+  xlPlus: 40,
   md: 16,
   lg: 24,
   xl: 32,
@@ -13,6 +16,7 @@ export const radius = {
   md: 12,
   lg: 16,
   xl: 24,
+  card: 20,
   full: 9999,
 } as const;
 
@@ -23,7 +27,7 @@ export const hitSlop = {
   right: 12,
 } as const;
 
-// Conditional iOS chrome only; existing Android/older-iOS spacing is unchanged.
+// Shared floating tab geometry; material is native glass only on supported iOS.
 export const glassLayout = {
   tabHeight: 68,
   actionSize: 56,

@@ -44,6 +44,7 @@ it('migrates old reminders but preserves unrelated requests and their pending bu
   expect(scheduled).toHaveBeenCalledTimes(63);
   expect(scheduled.mock.calls.every(([request]) => (request.trigger as any).type === 'date')).toBe(true);
   expect(scheduled.mock.calls[0][0].content.body).toContain('translated:');
+  expect(scheduled.mock.calls[0][0].content.title).toBe('translated:Bir su molası 💧');
 });
 it('clears today at goal completion without disabling tomorrow', async () => {
   jest.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue([{identifier:'hydra-daily-17',content:{data:{type:'reminder'}}}] as any);
@@ -51,6 +52,21 @@ it('clears today at goal completion without disabling tomorrow', async () => {
   await NotificationManager.scheduleDailyReminders();
   expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith('hydra-daily-17');
   expect(scheduled).toHaveBeenCalled();
+  expect(scheduled.mock.calls.every(([request]) => request.content.data?.logicalDate !== getLogicalDate())).toBe(true);
+});
+it('resumes neutral reminders for an accepted exercise addition and stops them when it is removed', async () => {
+  mockState.consumed = 2700;
+  mockState.dailyGoal = 2900;
+  await NotificationManager.scheduleDailyReminders();
+  expect(scheduled.mock.calls.some(([request]) => request.content.data?.logicalDate === getLogicalDate())).toBe(true);
+  for (const [request] of scheduled.mock.calls) expect(request.content.body).not.toMatch(/az kaldı|almost|close to/);
+  const existing = scheduled.mock.calls.map(([request]) => request);
+  scheduled.mockClear();
+  jest.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue(existing as any);
+  mockState.dailyGoal = 2700;
+  await NotificationManager.scheduleDailyReminders();
+  const todayIds = existing.filter(request => request.content.data?.logicalDate === getLogicalDate()).map(request => request.identifier);
+  for (const id of todayIds) expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith(id);
   expect(scheduled.mock.calls.every(([request]) => request.content.data?.logicalDate !== getLogicalDate())).toBe(true);
 });
 it('cancels existing reminders when disabled, without scheduling new ones', async () => {
@@ -91,6 +107,18 @@ it('suppresses stale or completed-day foreground reminders, not other notificati
   expect((await handle(notification('2026-10-13', 'other'))).shouldShowBanner).toBe(true);
 });
 const installedHandler = jest.mocked(Notifications.setNotificationHandler).mock.calls[0][0];
+test.each([0,1350,2699])('never sends a near-goal claim for %s ml, including after replacing old alarms',async consumed=>{
+  mockState.consumed=consumed;
+  jest.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue([{identifier:'hydra-daily-old',content:{body:'Hedefinize az kaldı, bir bardak daha su için!',data:{type:'reminder'}}}] as any);
+  await NotificationManager.scheduleDailyReminders();
+  expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith('hydra-daily-old');
+  expect(scheduled).toHaveBeenCalled();
+  for(const [request] of scheduled.mock.calls)expect(request.content.body).not.toMatch(/az kaldı|close to|almost|bir bardak daha/);
+});
+it('also schedules target-free neutral notifications through the native bridge',async()=>{
+  mockState.dailyGoal=0;await NotificationManager.scheduleDailyReminders();
+  expect(scheduled).toHaveBeenCalled();expect(scheduled.mock.calls[0][0].content.data?.logicalDate).toBe(getLogicalDate());
+});
 
 it('retains unchanged alarms when an intake record changes below the goal', async () => {
   await NotificationManager.scheduleDailyReminders();

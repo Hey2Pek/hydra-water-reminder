@@ -1,4 +1,4 @@
-import { t, useTranslation } from "../../i18n";
+import { useTranslation } from "../../i18n";
 import React, { useMemo, useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView,
@@ -7,16 +7,10 @@ import {
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
-import { planProgress } from '../../core/fluid-plan';
+import { waterProgress as planProgress, recordedWaterMl } from '../../core/water-plan';
 import { useGlassScrollPadding } from '../../components/ui/liquid-glass';
 import { useAppStore, getLogicalDate } from '../../store/useAppStore';
-import { Medal, Trophy, ChartPieSlice, Target } from 'phosphor-react-native';
-
-// ─── Motivational messages based on streak ───────────────────
-function getMotivation(_streak: number): { icon: React.ReactNode; title: string; subtitle: string } {
-  return { icon: <Target size={32} color={colors.primary} weight="fill" />,
-    title: t('Plan serisi'), subtitle: t('Plan yüzdesi ve seri yalnızca kayıtları gösterir; sağlıklı içecek seçimi veya gerçek hidrasyon göstergesi değildir.') };
-}
+import { Medal, Trophy, ChartPieSlice } from 'phosphor-react-native';
 
 // ─── Day names ───────────────────────────────────────────────
 const DAY_NAMES_SHORT = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
@@ -52,7 +46,6 @@ export default function StreakScreen() {
     }
   }, [currentStreak, pulseAnim]);
 
-  const motivation = getMotivation(currentStreak);
 
   const [weekOffset, setWeekOffset] = useState(0);
 
@@ -125,7 +118,7 @@ export default function StreakScreen() {
         });
       } else {
         const record = history.find((h) => h.date === dateStr);
-        const met = record ? record.goal > 0 && record.consumed >= record.goal : false;
+        const met = record ? record.goal > 0 && recordedWaterMl(record) >= record.goal : false;
         days.push({
           dayName: DAY_NAMES_SHORT[i],
           date: dateStr,
@@ -185,9 +178,9 @@ export default function StreakScreen() {
       >
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>{t("Plan serisi")}</Text>
+          <Text style={styles.headerTitle}>{t("Su serisi")}</Text>
           <Text style={styles.headerSubtitle}>
-            {t('Bu seri kayıtlı sıvı planını gösterir, sağlıklı bir gün veya sade su hedefi anlamına gelmez. Daha fazla içmek için kendinizi zorlamayın.')}</Text>
+            {t('Su hedefinize ulaştığınız günler.')}</Text>
         </View>
 
         {/* Hero: Big streak number with fire */}
@@ -263,14 +256,6 @@ export default function StreakScreen() {
         </View>
 
         {/* Motivation Card */}
-        <View style={styles.motivationCard}>
-          <View style={styles.motivationIconContainer}>
-            {motivation.icon}
-          </View>
-          <Text style={styles.motivationTitle}>{t(motivation.title)}</Text>
-          <Text style={styles.motivationSubtitle}>{t(motivation.subtitle)}</Text>
-        </View>
-
         {/* Bottom spacer */}
         <View style={{ height: 40 }} />
       </ScrollView>

@@ -1,17 +1,21 @@
 # Hydra
 
-Hydra, suyu önceliklendiren Türkçe/İngilizce bir sıvı kayıt ve hatırlatma uygulamasıdır. Kaydedilen sıvı miktarı, gerçek hidrasyon ölçümü veya sağlık puanı değildir.
+Hydra, Türkçe/İngilizce bir **su takip ve hatırlatma uygulamasıdır**. Yalnızca sade su kaydedilir. Kullanıcının seçtiği su hedefi bir alışkanlık hedefidir; kişisel tıbbi ihtiyaç veya hidrasyon ölçümü değildir.
 
 ## Davranış
 
-- Sade su ve diğer alkolsüz içecekler ayrı gösterilir; alkolsüz içecek hacmi sıvı toplamına eklenir.
-- Tahmini kafein ve serbest şeker ayrıca değerlendirilir. Alkol ayrı kaydedilir; hedefe sayılmaz, otomatik telafi miktarı önerilmez.
-- EFSA referanslarından açık bir besin katkısı varsayımıyla başlangıç sıvı planı türetilir. Kullanıcı kişisel plan, hedefsiz izleme ve isteğe bağlı sade su alışkanlığı seçebilir. Sağlık uzmanının önerisi/kısıtlaması önceliklidir.
-- İsteğe bağlı konum yalnızca uygulama kullanılırken yerel hava bilgisi sağlar. Sıcaklık/nem bilgilendirmesi vardır; ölçülmeyen maruziyetten veya egzersizden otomatik kesin su borcu üretilmez. Arka plan seyahat takibi yoktur.
-- Bildirimler nötrdür; kayıtlı plan dolunca o gün durur. Kaçırılan miktarlar son saatlere sıkıştırılmaz.
-- Geçmiş ve seriler korunur. Mantıksal gün 04:00'te değişir; geçmiş en fazla 30 gün saklar.
+- Ana ekranda içilen su, seçilen hedef ve bugünkü su kayıtları bulunur. Kahve, alkol ve diğer içecekler için yeni kayıt ekranı yoktur.
+- İlk açılışta fiziksel bilgiler, günlük aktivite ve uyku düzeni ile değiştirilebilir bir başlangıç hedefi oluşturulur; bildirim izni isteğe bağlıdır.
+- Yetişkin profil hesabı geri getirildi: kilo × 30 ml, 50 ml’ye yuvarlama, demografik alt sınır ve 3500 ml baz üst sınırı; günlük aktivite için 0–450 ml ürün payı. Bu doğrulanmış kesin sade su ihtiyacı değil, ürün tahminidir. 18 yaş altı ve gebelik/emzirme için bu yetişkin formülü kullanılmaz; hedef sağlık uzmanıyla belirlenebilir. Sağlık uzmanının önerisi veya sıvı kısıtlaması önceliklidir.
+- Egzersiz kaydı kısa öneriler ve uygun yetişkin profillerinde isteğe bağlı bir hedef artışı tahmini sunar. “Hedefime ekle” varsayılan kapalıdır; yalnızca onaylanan miktar bugüne eklenir. Kesin ter kaybı veya zorunlu içme borcu hesaplanmaz. Model: [EXERCISE_WATER_PLAN.md](docs/EXERCISE_WATER_PLAN.md).
+- İsteğe bağlı konum, uygulama kullanılırken hava bilgisi ve sıcak hava uyarısı sağlar. Nem/sıcaklıktan kesin su ihtiyacı türetilmez; arka plan seyahat takibi yoktur.
+- Bildirimler su kayıtları ve seçilen hedefe göre planlanır; hedef tamamlandığında o gün durur. Kaçırılan miktarlar son saatlere sıkıştırılmaz.
+- Depolama v3 geçişinde eski içecek kayıtları silinmez. Eski sıvı toplamı ayrı saklanır; ana ekrana yalnızca bilinen su kayıtları sayılır. Seriler ve analizler su-only verilerle değerlendirilir.
+- Mantıksal gün 04:00'te değişir; geçmiş son 30 kayıtlı günü saklar (30 takvim günü değil). Seyrek kullanımda daha eski kayıtlar korunabilir.
+- Hedefsiz takipte de nötr su hatırlatmaları açılabilir. En fazla 64 yaklaşan bildirim / 7 günlük kuyruk uygulama kullanıldıkça yenilenir; uzun süre açılmazsa sona erebilir.
+- Kayıt okuma hatasında veriler sıfırlanmaz; yazma hatasında uyarı ve tekrar deneme sunulur.
 - Cihaz dili Türkçeyse Türkçe, değilse İngilizce varsayılır. Ayarlardan bağımsız dil seçilebilir.
-- Desteklenen iOS cihazlarında yerel Liquid Glass, diğer cihazlarda mevcut tasarım kullanılır.
+- Desteklenen iOS cihazlarında yerel Liquid Glass, diğer cihazlarda veya azaltılmış saydamlıkta okunaklı düz yüzeyler kullanılır. Logo ve mevcut gezinme ikonları korunur.
 
 ## Teknoloji ve geliştirme
 

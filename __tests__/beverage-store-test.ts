@@ -1,191 +1,190 @@
-import { useAppStore, getLogicalDate, flushAppStore, type BeverageLog } from '../src/store/useAppStore';
+import { useAppStore, getLogicalDate, flushAppStore } from '../src/store/useAppStore';
 import { zustandStorage } from '../src/db/storage';
-import { HydrationEngine } from '../src/core/ai/hydrationEngine';
-
+import { recordedWaterMl } from '../src/core/water-plan';
 jest.mock('../src/db/storage', () => {
-  const values = new Map<string, string>();
-  return { zustandStorage: {
-    getItem: jest.fn(async (key: string) => values.get(key) ?? null),
-    setItem: jest.fn(async (key: string, value: string) => { values.set(key, value); }),
-    removeItem: jest.fn(async (key: string) => { values.delete(key); }),
-  } };
+  const values = new Map<string,string>();
+  return { storageHealth: { flush: jest.fn(async () => {}) }, zustandStorage: { getItem: jest.fn(async (key:string) => values.get(key) ?? null),
+    setItem: jest.fn(async (key:string,value:string) => { values.set(key,value); }), removeItem: jest.fn(async (key:string) => { values.delete(key); }) } };
 });
-const coffee = (amountMl: number) => ({
-  beverageId: 'filter_coffee', beverageName: 'Filtre Kahve', emoji: '☕',
-  quantity: 1, waterCompensation: 999, amountMl,
+const drink = { id:'coffee-old', beverageId:'filter_coffee', beverageName:'Filtre Kahve', emoji:'☕', quantity:1, amountMl:2240, waterCompensation:0, timestamp:1 };
+const workout = { exerciseId:'running',exerciseName:'Koşu',emoji:'🏃',durationMinutes:30,intensity:'vigorous' as const,waterCompensation:999 };
+const previousDate = () => { const d=new Date(getLogicalDate()+'T12:00:00');d.setDate(d.getDate()-1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+beforeEach(async()=>{await useAppStore.persist.rehydrate();useAppStore.getState().resetAll();});
+function adultProfile() { useAppStore.getState().updateProfile({age:24,gender:'male',weight:83,height:183,activityLevel:'moderate'}); }
+it('adds only an explicitly accepted exercise increment and never creates consumed water',()=>{
+  adultProfile();useAppStore.getState().addWater(250);
+  useAppStore.getState().addExercise(workout);
+  expect(useAppStore.getState().dailyGoal).toBe(2700);
+  useAppStore.getState().addExercise({...workout,waterGoalAdditionMl:200});
+  expect(useAppStore.getState()).toMatchObject({baseGoal:2700,waterGoalMl:2700,dailyGoal:2900,consumed:250});
+  expect(useAppStore.getState().todayExerciseLogs[1]).toMatchObject({waterGoalAdditionMl:200,waterGoalAdditionVersion:1,waterCompensation:0});
 });
-const legacy: BeverageLog = {
-  id: 'old', beverageId: 'wine', beverageName: 'Şarap', emoji: '🍷',
-  quantity: 1, waterCompensation: 150, timestamp: 1,
-};
-const yesterday = () => {
-  const date = new Date(getLogicalDate() + 'T12:00:00');
-  date.setDate(date.getDate() - 1);
-  return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
-};
-
-beforeEach(async () => {
-  await useAppStore.persist.rehydrate();
-  useAppStore.getState().resetAll();
-});
-
-it('adds water and measured non-alcoholic drinks to progress, not the target', () => {
-  useAppStore.getState().addWater(250);
-  useAppStore.getState().addBeverage(coffee(240));
-  const state = useAppStore.getState();
-  expect(state.consumed).toBe(490);
-  expect(state.todayLogs[0].amount).toBe(250);
-  expect(state.todayBeverageLogs[0].amountMl).toBe(240);
-  expect(state.todayBeverageLogs[0].waterCompensation).toBe(0);
-  expect(state.dailyGoal).toBe(2000);
-});
-test.each(['beer', 'wine', 'spirit'])('logs %s without credit or automatic target penalty', (beverageId) => {
-  useAppStore.getState().addBeverage({ ...coffee(330), beverageId });
-  expect(useAppStore.getState().consumed).toBe(0);
-  expect(useAppStore.getState().dailyGoal).toBe(2000);
-  expect(useAppStore.getState().todayBeverageLogs).toHaveLength(1);
-});
-test.each([NaN, Infinity, -10, 0, 5001])('rejects invalid volume %s', (amount) => {
-  useAppStore.getState().addBeverage(coffee(amount));
-  expect(useAppStore.getState().todayBeverageLogs).toHaveLength(0);
-  expect(useAppStore.getState().consumed).toBe(0);
-});
-it('rejects unknown drink IDs', () => {
-  useAppStore.getState().addBeverage({ ...coffee(100), beverageId: 'unknown' });
-  expect(useAppStore.getState().consumed).toBe(0);
-});
-it('removes a beverage once and updates goal completion/streak', () => {
-  useAppStore.getState().addWater(1800);
-  useAppStore.getState().addBeverage(coffee(240));
+it('rolls back the exact accepted addition when deleting and recalculates goal completion',()=>{
+  adultProfile();useAppStore.getState().addWater(2700);
   expect(useAppStore.getState().todayGoalMet).toBe(true);
-  const id = useAppStore.getState().todayBeverageLogs[0].id;
-  useAppStore.getState().removeBeverage(id);
-  useAppStore.getState().removeBeverage(id);
-  expect(useAppStore.getState().consumed).toBe(1800);
+  useAppStore.getState().addExercise({...workout,waterGoalAdditionMl:200});
   expect(useAppStore.getState().todayGoalMet).toBe(false);
-  expect(useAppStore.getState().currentStreak).toBe(0);
+  const id=useAppStore.getState().todayExerciseLogs[0].id;
+  useAppStore.getState().removeExercise(id);useAppStore.getState().removeExercise(id);
+  expect(useAppStore.getState()).toMatchObject({dailyGoal:2700,consumed:2700,todayGoalMet:true});
 });
-it('persists the schema version and does not count a drink twice on rehydration', async () => {
-  useAppStore.getState().addWater(250);
-  useAppStore.getState().addBeverage(coffee(240));
-  await flushAppStore();
-  const saved = JSON.parse(String(await zustandStorage.getItem('hydra-app-storage')));
-  expect(saved.version).toBe(2);
-  useAppStore.setState({ consumed: 0, todayBeverageLogs: [] });
-  await zustandStorage.setItem('hydra-app-storage', JSON.stringify(saved));
-  await useAppStore.persist.rehydrate();
-  await useAppStore.persist.rehydrate();
-  expect(useAppStore.getState().consumed).toBe(490);
+it('bounds supplied additions and rejects additions for a child or invalid distance',()=>{
+  adultProfile();useAppStore.getState().addExercise({...workout,waterGoalAdditionMl:99999});
+  expect(useAppStore.getState().dailyGoal).toBe(2900);
+  useAppStore.getState().addExercise({...workout,distance:999,waterGoalAdditionMl:200});
+  expect(useAppStore.getState().dailyGoal).toBe(2900);
+  useAppStore.getState().updateProfile({age:12});useAppStore.getState().setWaterGoal(1500);
+  useAppStore.getState().addExercise({...workout,waterGoalAdditionMl:200});
+  expect(useAppStore.getState().dailyGoal).toBe(1500);
 });
-it('migrates current-day legacy records without inventing volumes or rewriting history', async () => {
-  const history = [{
-    date: yesterday(), consumed: 2200, goal: 2150, baseGoal: 2000,
-    logs: [], beverageLogs: [legacy], exerciseLogs: [],
-  }];
-  await zustandStorage.setItem('hydra-app-storage', JSON.stringify({ version: 0, state: {
-    ...useAppStore.getState(), consumed: 2000, dailyGoal: 2150,
-    todayBeverageLogs: [legacy], history, lastResetDate: getLogicalDate(),
-  } }));
-  await useAppStore.persist.rehydrate();
-  const state = useAppStore.getState();
-  expect(state.consumed).toBe(2000);
-  expect(state.dailyGoal).toBe(2150); // Preserve this day's old effective plan.
-  expect(state.todayGoalMet).toBe(false); // Migration does not create achievements.
-  expect(state.currentStreak).toBe(0);
-  expect(state.todayBeverageLogs[0].amountMl).toBeUndefined();
-  expect(state.history).toEqual(history);
-  state.removeBeverage('old');
-  expect(useAppStore.getState().consumed).toBe(2000);
-  expect(HydrationEngine.calculateBeverageCompensation([legacy])).toBe(0);
-});
-it('archives old-version past days with legacy semantics before a new entry', async () => {
-  await zustandStorage.setItem('hydra-app-storage', JSON.stringify({ version: 0, state: {
-    ...useAppStore.getState(), consumed: 1000, dailyGoal: 2150, todayBeverageLogs: [legacy],
-    lastResetDate: yesterday(),
-  } }));
-  await useAppStore.persist.rehydrate();
-  useAppStore.getState().addBeverage(coffee(240));
-  const state = useAppStore.getState();
-  expect(state.history[0].consumed).toBe(1000);
-  expect(state.history[0].goal).toBe(2150);
-  expect(state.history[0].intakeVersion).toBeUndefined();
-  expect(state.consumed).toBe(240);
-  expect(state.dailyGoal).toBe(2000);
-  expect(state.intakeVersion).toBe(1);
-});
-it('archives new total-fluid days and resets without leaking beverage intake', () => {
-  useAppStore.getState().addWater(250);
-  useAppStore.getState().addBeverage(coffee(240));
-  useAppStore.setState({ lastResetDate: yesterday() });
-  useAppStore.getState().checkAndResetDay();
-  const state = useAppStore.getState();
-  expect(state.history[0].consumed).toBe(490);
-  expect(state.history[0].intakeVersion).toBe(1);
-  expect(state.history[0].beverageLogs[0].amountMl).toBe(240);
-  expect(state.consumed).toBe(0);
-  expect(state.todayBeverageLogs).toEqual([]);
-  expect(state.todayGoalMet).toBe(false);
-});
-it('does not inflate the target to match excess intake when weather updates', () => {
-  useAppStore.getState().addWater(2500);
-  useAppStore.getState().applyLocationWeather({
-    location: { latitude: 41, longitude: 29, accuracy: 10, observedAt: Date.now() },
-    temperature: 20, humidity: 50, apparentTemperature: 20,
-  });
+it('keeps base changes and weather refreshes separate from accepted exercise increments',()=>{
+  adultProfile();useAppStore.getState().addExercise({...workout,waterGoalAdditionMl:200});
+  useAppStore.getState().updateProfile({weight:90});
+  expect(useAppStore.getState()).toMatchObject({baseGoal:2900,dailyGoal:3100});
+  useAppStore.getState().setWaterGoal(2000);
+  useAppStore.getState().setWeather(35,85);
+  useAppStore.getState().recalculateDailyGoal();
+  useAppStore.getState().disableLocationAdaptation();
+  expect(useAppStore.getState()).toMatchObject({baseGoal:2000,dailyGoal:2200});
+  useAppStore.getState().useCalculatedWaterGoal();
+  expect(useAppStore.getState().dailyGoal).toBe(3100);
+  useAppStore.getState().setWaterGoal(0);useAppStore.getState().setWaterGoal(2000);
   expect(useAppStore.getState().dailyGoal).toBe(2000);
-  expect(useAppStore.getState().consumed).toBe(2500);
 });
-
-it('uses the new reference after day rollover, preserving previous effective and base goals', async () => {
-  const existing=useAppStore.getState();
-  await zustandStorage.setItem('hydra-app-storage', JSON.stringify({version:1,state:{...existing,
-    userProfile:{...existing.userProfile,age:24,gender:'male',weight:83},
-    consumed:2800,baseGoal:2500,dailyGoal:2700,todayGoalMet:true,currentStreak:5,longestStreak:8,
-    lastGoalMetDate:getLogicalDate(),backgroundLocationEnabled:true,weatherAdjustmentMl:200 }}));
-  await useAppStore.persist.rehydrate();
-  expect(useAppStore.getState()).toMatchObject({dailyGoal:2700,todayGoalMet:true,currentStreak:5,longestStreak:8,backgroundLocationEnabled:false,weatherAdjustmentMl:0});
-  useAppStore.getState().addBeverage(coffee(100));
+it('caps accepted exercise additions over multiple workouts without changing the base',()=>{
+  adultProfile();for(let i=0;i<10;i++)useAppStore.getState().addExercise({...workout,waterGoalAdditionMl:200});
+  expect(useAppStore.getState()).toMatchObject({baseGoal:2700,dailyGoal:3700});
+});
+it('persists accepted additions once and removes them at day rollover while retaining archive goals',async()=>{
+  adultProfile();useAppStore.getState().addExercise({...workout,waterGoalAdditionMl:200});
+  await flushAppStore();const saved=await zustandStorage.getItem('hydra-app-storage');
+  useAppStore.setState({dailyGoal:0,todayExerciseLogs:[]});
+  await zustandStorage.setItem('hydra-app-storage',String(saved));await useAppStore.persist.rehydrate();
+  expect(useAppStore.getState().dailyGoal).toBe(2900);
+  useAppStore.getState().recalculateDailyGoal();expect(useAppStore.getState().dailyGoal).toBe(2900);
+  useAppStore.setState({lastResetDate:previousDate()});useAppStore.getState().checkAndResetDay();
+  expect(useAppStore.getState()).toMatchObject({dailyGoal:2700,todayExerciseLogs:[]});
+  expect(useAppStore.getState().history.at(-1)?.goal).toBe(2900);
+});
+it('does not retroactively credit old-version exercise compensation or opt-in-shaped fields',async()=>{
+  adultProfile();await seed(4,{todayExerciseLogs:[{...workout,id:'old',timestamp:1,waterGoalAdditionMl:500,waterGoalAdditionVersion:1}]});
   expect(useAppStore.getState().dailyGoal).toBe(2700);
-  useAppStore.setState({lastResetDate:yesterday()});
-  useAppStore.getState().checkAndResetDay();
-  expect(useAppStore.getState().history[0]).toMatchObject({goal:2700,baseGoal:2500});
-  expect(useAppStore.getState()).toMatchObject({dailyGoal:2000,baseGoal:2000,planVersion:2});
 });
-it('does not let weather or legacy exercise estimates override a manually set fluid plan', () => {
-  useAppStore.getState().setManualFluidGoal(1200);
-  useAppStore.getState().addExercise({exerciseId:'running',exerciseName:'Koşu',emoji:'',durationMinutes:30,waterCompensation:500});
+it('recalculates the adult starting water goal when the profile changes',()=>{
+  useAppStore.getState().updateProfile({age:24,gender:'male',weight:83,height:183,activityLevel:'moderate'});
+  expect(useAppStore.getState()).toMatchObject({waterGoalMode:'calculated',waterGoalMl:2700,dailyGoal:2700});
+  useAppStore.getState().updateProfile({weight:90});
+  expect(useAppStore.getState().dailyGoal).toBe(2900);
+  useAppStore.getState().setWaterGoal(1500);
+  useAppStore.getState().updateProfile({weight:95});
+  expect(useAppStore.getState().dailyGoal).toBe(1500);
+  useAppStore.getState().useCalculatedWaterGoal();
+  expect(useAppStore.getState().dailyGoal).toBe(3050);
+});
+it('does not extrapolate the adult calculation to a child',()=>{
+  useAppStore.getState().updateProfile({age:12,gender:'male',weight:45});
+  expect(useAppStore.getState().dailyGoal).toBe(0);
+  useAppStore.getState().setWaterGoal(1000);
+  expect(useAppStore.getState().dailyGoal).toBe(1000);
+});
+it('tracks water only and ignores the retired beverage-entry action',()=>{
+  useAppStore.getState().addWater(700);
+  useAppStore.getState().addBeverage(drink);
+  expect(useAppStore.getState()).toMatchObject({consumed:700,dailyGoal:2000,trackingMode:'water',todayBeverageLogs:[]});
+});
+test.each([NaN,Infinity,-1,0,5001])('rejects invalid water amount %s',amount=>{
+  useAppStore.getState().addWater(amount);expect(useAppStore.getState().consumed).toBe(0);
+});
+it('removes a water entry once and corrects completion',()=>{
+  useAppStore.getState().setWaterGoal(1000);
+  useAppStore.getState().addWater(1000);
+  expect(useAppStore.getState().todayGoalMet).toBe(true);
+  const id=useAppStore.getState().todayLogs[0].id;
+  useAppStore.getState().removeWater(id);useAppStore.getState().removeWater(id);
+  expect(useAppStore.getState()).toMatchObject({consumed:0,todayGoalMet:false,currentStreak:0,longestStreak:0});
+});
+it('keeps a chosen water goal when profile, exercise or weather changes',()=>{
+  useAppStore.getState().setWaterGoal(1500);
+  useAppStore.getState().updateProfile({age:50,gender:'female',weight:95,city:'Bursa',wakeUpTime:'08:00'});
+  useAppStore.getState().addExercise({exerciseId:'running',exerciseName:'Koşu',emoji:'🏃',durationMinutes:60,waterCompensation:999});
+  useAppStore.getState().applyLocationWeather({location:{latitude:40,longitude:29,accuracy:20,observedAt:Date.now()},temperature:35,humidity:85,apparentTemperature:42});
+  expect(useAppStore.getState().dailyGoal).toBe(1500);
   expect(useAppStore.getState().todayExerciseLogs[0].waterCompensation).toBe(0);
-  useAppStore.getState().applyLocationWeather({location:{latitude:40,longitude:29,accuracy:null,observedAt:Date.now()},temperature:40,humidity:85,apparentTemperature:48,
-    plan:{date:getLogicalDate(),slots:[],adjustmentMl:750,revisionDeltaMl:750,revisionReason:'daily-plan',updatedAt:Date.now()}});
-  expect(useAppStore.getState().dailyGoal).toBe(1200);
-  expect(useAppStore.getState().weatherAdjustmentMl).toBe(0);
-  useAppStore.getState().updateProfile({weight:120,activityLevel:'very_active'});
-  expect(useAppStore.getState().dailyGoal).toBe(1200);
 });
-it('keeps a plain-water habit separate from fluid progress and notifications', () => {
-  useAppStore.getState().setWaterHabitGoal(1000);
-  useAppStore.getState().addBeverage(coffee(600));
-  expect(useAppStore.getState().todayLogs).toHaveLength(0);
-  expect(useAppStore.getState().consumed).toBe(600);
-  expect(useAppStore.getState().waterHabitGoalMl).toBe(1000);
-  expect(useAppStore.getState().dailyGoal).toBe(2000);
-  useAppStore.getState().setManualFluidGoal(0);
-  useAppStore.getState().addWater(250);
-  expect(useAppStore.getState().todayGoalMet).toBe(false);
+test.each([NaN,Infinity,-1,100,10001,1500.5])('rejects invalid water goal %s',goal=>{
+  useAppStore.getState().setWaterGoal(goal);expect(useAppStore.getState().waterGoalMl).toBe(2000);
 });
-
-it('does not change a preserved day’s plan when only city or sleep preferences change', async () => {
-  const existing=useAppStore.getState();
-  await zustandStorage.setItem('hydra-app-storage',JSON.stringify({version:1,state:{...existing,
-    userProfile:{...existing.userProfile,age:24,gender:'male'},baseGoal:2500,dailyGoal:2700}}));
+it('supports target-free water tracking without achievement',()=>{
+  useAppStore.getState().setWaterGoal(0);useAppStore.getState().addWater(250);
+  expect(useAppStore.getState()).toMatchObject({dailyGoal:0,waterGoalMl:0,consumed:250,todayGoalMet:false});
+});
+async function seed(version:number,patch:Record<string,unknown>) {
+  await zustandStorage.setItem('hydra-app-storage',JSON.stringify({version,state:{...useAppStore.getState(),lastResetDate:getLogicalDate(),...patch}}));
   await useAppStore.persist.rehydrate();
-  useAppStore.getState().updateProfile({city:'Bursa',wakeUpTime:'08:00'});
-  expect(useAppStore.getState().dailyGoal).toBe(2700);
-  expect(useAppStore.getState().planVersion).toBeUndefined();
+}
+it('restores automatic goals for legacy profiles without crediting their old drinks',async()=>{
+  await seed(2,{userProfile:{...useAppStore.getState().userProfile,age:24,gender:'male',weight:83,activityLevel:'moderate'},
+    manualFluidGoalMl:null,waterHabitGoalMl:null,consumed:2940,todayLogs:[{id:'water',amount:700,timestamp:1}],todayBeverageLogs:[drink]});
+  expect(useAppStore.getState()).toMatchObject({waterGoalMode:'calculated',dailyGoal:2700,waterGoalMl:2700,consumed:700});
 });
-it('does not truncate a legitimate long streak to the 30-day archive window at rollover', () => {
-  useAppStore.setState({lastResetDate:yesterday(),consumed:2000,dailyGoal:2000,todayGoalMet:true,currentStreak:100,longestStreak:100});
-  useAppStore.getState().checkAndResetDay();
-  expect(useAppStore.getState().currentStreak).toBe(100);
-  expect(useAppStore.getState().longestStreak).toBe(100);
+it('preserves explicitly chosen v3 goals during the v4 upgrade',async()=>{
+  await seed(3,{waterGoalMl:1500,dailyGoal:1500,baseGoal:1500,consumed:250});
+  expect(useAppStore.getState()).toMatchObject({waterGoalMode:'manual',dailyGoal:1500,consumed:250});
+});
+test.each([1,2])('migrates v%s fluid totals to known water without deleting raw history',async version=>{
+  const history=[{date:previousDate(),consumed:2500,goal:2000,baseGoal:2000,intakeVersion:1,logs:[{id:'old-water',amount:300,timestamp:1}],beverageLogs:[drink],exerciseLogs:[]}];
+  await seed(version,{consumed:2940,todayLogs:[{id:'water',amount:700,timestamp:1}],todayBeverageLogs:[drink],history,
+    todayGoalMet:true,currentStreak:5,longestStreak:8,lastGoalMetDate:getLogicalDate(),waterHabitGoalMl:null});
+  const state=useAppStore.getState();
+  expect(state.consumed).toBe(700);expect(state.todayGoalMet).toBe(false);expect(state.currentStreak).toBe(0);
+  expect(state.todayBeverageLogs).toEqual([drink]);expect(state.history).toEqual(history);
+  expect(recordedWaterMl(state.history[0])).toBe(300);
+  expect(state.legacyFluidDay?.consumed).toBe(2940);expect(state.legacyFluidStats?.longestStreak).toBe(8);
+});
+it('does not invent water for a legacy fluid total with no water logs',async()=>{
+  await seed(2,{consumed:2000,todayLogs:[],todayBeverageLogs:[drink]});expect(useAppStore.getState().consumed).toBe(0);
+});
+it('retains known pre-fluid water consumption even if old log detail is missing',async()=>{
+  await seed(0,{consumed:700,todayLogs:[],todayBeverageLogs:[drink]});expect(useAppStore.getState().consumed).toBe(700);
+});
+it('promotes an explicitly chosen plain-water habit to the main water goal',async()=>{
+  await seed(2,{waterHabitGoalMl:1000,manualFluidGoalMl:2200,dailyGoal:2200});expect(useAppStore.getState().waterGoalMl).toBe(1000);
+});
+it('keeps target-free mode selected on upgrade',async()=>{
+  await seed(2,{waterHabitGoalMl:null,manualFluidGoalMl:0,dailyGoal:0});expect(useAppStore.getState().dailyGoal).toBe(0);
+});
+it('persists v5 without crediting drinks again on rehydration',async()=>{
+  useAppStore.getState().addWater(700);await flushAppStore();
+  const saved=JSON.parse(String(await zustandStorage.getItem('hydra-app-storage')));expect(saved.version).toBe(5);
+  useAppStore.setState({consumed:0});await zustandStorage.setItem('hydra-app-storage',JSON.stringify(saved));await useAppStore.persist.rehydrate();
+  expect(useAppStore.getState().consumed).toBe(700);
+});
+it('archives the old day before changing target and retains legacy context',()=>{
+  useAppStore.setState({lastResetDate:previousDate(),consumed:700,todayLogs:[{id:'w',amount:700,timestamp:1}],todayBeverageLogs:[drink],
+    legacyFluidDay:{date:previousDate(),consumed:2940,goal:2000,baseGoal:2000}});
+  useAppStore.getState().setWaterGoal(1500);
+  const state=useAppStore.getState();expect(state.history[0]).toMatchObject({trackingMode:'water',consumed:700,goal:2000,legacyFluid:{consumed:2940}});
+  expect(state.history[0].beverageLogs).toEqual([drink]);expect(state.consumed).toBe(0);expect(state.dailyGoal).toBe(1500);
+});
+it('does not truncate a long water streak at the archive boundary',()=>{
+  useAppStore.setState({lastResetDate:previousDate(),consumed:2000,dailyGoal:2000,todayGoalMet:true,currentStreak:100,longestStreak:100});
+  useAppStore.getState().checkAndResetDay();expect(useAppStore.getState().currentStreak).toBe(100);
+});
+it('rolls back only today’s record, preserving a lifetime streak outside the archive',()=>{
+  useAppStore.setState({longestStreak:80,longestStreakBeforeToday:80,currentStreak:80,lastGoalMetDate:previousDate()});
+  useAppStore.getState().addWater(2000);
+  expect(useAppStore.getState().longestStreak).toBe(81);
+  const id=useAppStore.getState().todayLogs[0].id;
+  useAppStore.getState().removeWater(id);
+  expect(useAppStore.getState().longestStreak).toBe(80);
+  useAppStore.getState().addWater(2000);
+  expect(useAppStore.getState().longestStreak).toBe(81);
+  useAppStore.getState().setWaterGoal(3000);
+  expect(useAppStore.getState().longestStreak).toBe(80);
+});
+it('preserves legacy lifetime records when the pre-today checkpoint was not stored',async()=>{
+  await seed(3,{longestStreak:80,longestStreakBeforeToday:undefined});
+  useAppStore.getState().addWater(2000);
+  useAppStore.getState().removeWater(useAppStore.getState().todayLogs[0].id);
+  expect(useAppStore.getState().longestStreak).toBe(80);
 });

@@ -1,11 +1,13 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { zustandStorage } from '../db/storage';
+import { zustandStorage, storageHealth } from '../db/storage';
 import { getLogicalDate } from '../core/logical-date';
-import { creditedBeverageMl, isValidDrinkAmount } from '../core/fluid-intake';
-import { resolveFluidGoal, isValidFluidPlan, type LifeStage } from '../core/fluid-plan';
-import { beverageNutrition } from '../core/beverage-nutrition';
-import { getBeverageById } from '../core/beverageCatalog';
+import { isValidDrinkAmount } from '../core/fluid-intake';
+import { DEFAULT_WATER_GOAL_ML, isValidWaterGoal, recordedWaterMl, waterGoalForUpgrade } from '../core/water-plan';
+import type { LifeStage } from '../core/fluid-plan';
+import { estimatePersonalWaterGoal } from '../core/personal-water-goal';
+import { calculateExerciseHydration, getExerciseDistanceError } from '../core/ai/exercise-hydration-engine';
+import { canEstimateExerciseWater, estimateExerciseGoalAddition, exerciseGoalAddition, EXERCISE_WATER_PLAN_VERSION } from '../core/exercise-water-plan';
 import type { WeatherExposurePlan } from '../core/ai/weatherExposureEngine';
 import type {
   ExerciseCalculationBreakdown,
@@ -16,7 +18,7 @@ export { getLogicalDate } from '../core/logical-date';
 
 // ─── Utilities ──────────────────────────────────────────────
 const STORE_KEY = 'hydra-app-storage';
-const STORE_VERSION = 2;
+const STORE_VERSION = 5;
 
 /** Verilen tarihin bir önceki gününü YYYY-MM-DD olarak döndürür */
 const getPreviousDate = (dateStr: string): string => {
@@ -111,7 +113,9 @@ export interface ExerciseLog {
   metValue?: number;
   calculationVersion?: number;
   calculationBreakdown?: ExerciseCalculationBreakdown;
-  waterCompensation: number;    // toplam ek su ihtiyacı (ml)
+  waterCompensation: number;    // retired sweat-loss field; always zero on new entries
+  waterGoalAdditionMl?: number; // explicit, optional habit-goal increment, not consumed water
+  waterGoalAdditionVersion?: number;
   timestamp: number;
 }
 
@@ -121,13 +125,16 @@ export interface CustomCup {
   amount: number;               // ml
 }
 
+export interface LegacyFluidDay { date: string; consumed: number; goal: number; baseGoal: number }
 export interface DailyRecord {
-  planVersion?: 2;
+  trackingMode?: 'water';
+  legacyFluid?: LegacyFluidDay;
+  planVersion?: 2 | 3;
   intakeVersion?: 1;            // absent: historical plain-water-only tracking
   date: string;                 // "YYYY-MM-DD"
   consumed: number;             // ml
-  goal: number;                 // ml (o günkü dinamik hedef)
-  baseGoal: number;             // ml (profil bazlı baz hedef)
+  goal: number;                 // ml (the chosen goal for that archived day)
+  baseGoal: number;             // ml (legacy alias retained for stored records)
   logs: WaterLog[];
   beverageLogs: BeverageLog[];
   exerciseLogs: ExerciseLog[];
@@ -144,14 +151,19 @@ interface AppState {
   // User data
   userProfile: UserProfile;
 
-  // Hydration tracking
+  // Plain-water tracking; legacy drink data is retained but never credited.
+  trackingMode: 'water';
+  waterGoalMl: number;
+  waterGoalMode: 'calculated' | 'manual';
+  legacyFluidDay?: LegacyFluidDay;
+  legacyFluidStats?: { currentStreak: number; longestStreak: number; lastGoalMetDate: string | null };
   intakeVersion?: 1;
-  planVersion?: 2;
+  planVersion?: 2 | 3;
   manualFluidGoalMl: number | null;
   previousPlanBaseGoalMl?: number;
   waterHabitGoalMl: number | null;
-  baseGoal: number;             // Profil bazlı sabit baz hedef
-  dailyGoal: number;            // Dinamik günlük hedef (baseGoal + kompansasyonlar)
+  baseGoal: number;             // Legacy alias of waterGoalMl
+  dailyGoal: number;            // Base habit goal plus explicitly accepted exercise additions
   consumed: number;
   todayLogs: WaterLog[];
   todayBeverageLogs: BeverageLog[];
@@ -162,6 +174,7 @@ interface AppState {
   // Streak tracking
   currentStreak: number;        // Mevcut seri sayısı
   longestStreak: number;        // En uzun seri
+  longestStreakBeforeToday?: number;
   lastGoalMetDate: string | null; // Hedefe en son ulaşılan tarih (YYYY-MM-DD)
   todayGoalMet: boolean;        // Bugün hedefe ulaşıldı mı?
 
@@ -197,8 +210,11 @@ interface AppState {
   setOnboarded: (status: boolean) => void;
   setOnboardingStep: (step: number) => void;
   updateProfile: (profile: Partial<UserProfile>) => void;
+  useCalculatedWaterGoal: () => void;
 
   addWater: (amount: number) => void;
+  removeWater: (id: string) => void;
+  setWaterGoal: (goal: number) => void;
   resetDaily: () => void;
   checkAndResetDay: () => void;
   setWaterHabitGoal: (goal: number | null) => void;
@@ -253,10 +269,10 @@ const defaultCups: CustomCup[] = [
   { id: 'large', name: 'Bottle', amount: 500 },
 ];
 
-// Numeric sweat/weather compensation is disabled without personal calibration.
+// Old compensation fields never count; only explicit new-version consent does.
 function calculateDailyGoalFromState(baseGoal: number, _beverages: BeverageLog[],
-  _exercises: ExerciseLog[], _weather: number): number {
-  return Number.isFinite(baseGoal) && baseGoal >= 0 ? Math.round(baseGoal) : 0;
+  exercises: ExerciseLog[], _weather: number): number {
+  return Number.isFinite(baseGoal) && baseGoal > 0 ? Math.round(baseGoal) + exerciseGoalAddition(exercises) : 0;
 }
 
 function upsertHistoryRecord(history: DailyRecord[], record: DailyRecord): DailyRecord[] {
@@ -283,7 +299,7 @@ function recalculateStreakFromHistory(
   // Eğer bugün henüz hedef karşılanmadıysa, dün karşılanmışsa oradan başla
   if (!todayGoalMet) {
     const yesterdayRecord = history.find(h => h.date === checkDate);
-    if (yesterdayRecord && yesterdayRecord.goal > 0 && yesterdayRecord.consumed >= yesterdayRecord.goal) {
+    if (yesterdayRecord && yesterdayRecord.goal > 0 && recordedWaterMl(yesterdayRecord) >= yesterdayRecord.goal) {
       streak = 1;
       checkDate = getPreviousDate(checkDate);
     } else {
@@ -294,7 +310,7 @@ function recalculateStreakFromHistory(
   // Geriye doğru ardışık günleri say
   while (true) {
     const record = history.find(h => h.date === checkDate);
-    if (record && record.goal > 0 && record.consumed >= record.goal) {
+    if (record && record.goal > 0 && recordedWaterMl(record) >= record.goal) {
       streak++;
       checkDate = getPreviousDate(checkDate);
     } else {
@@ -307,7 +323,7 @@ function recalculateStreakFromHistory(
 
 function findLatestGoalMetDate(history: DailyRecord[]): string | null {
   const latest = [...history]
-    .filter((record) => record.goal > 0 && record.consumed >= record.goal)
+    .filter((record) => record.goal > 0 && recordedWaterMl(record) >= record.goal)
     .sort((a, b) => b.date.localeCompare(a.date))[0];
 
   return latest?.date ?? null;
@@ -316,11 +332,11 @@ function findLatestGoalMetDate(history: DailyRecord[]): string | null {
 function calculateGoalStatusUpdate(
   state: Pick<
     AppState,
-    'todayGoalMet' | 'lastGoalMetDate' | 'currentStreak' | 'longestStreak' | 'history'
+    'todayGoalMet' | 'lastGoalMetDate' | 'currentStreak' | 'longestStreak' | 'longestStreakBeforeToday' | 'history'
   >,
   consumed: number,
   goal: number
-): Partial<Pick<AppState, 'todayGoalMet' | 'lastGoalMetDate' | 'currentStreak' | 'longestStreak'>> {
+): Partial<Pick<AppState, 'todayGoalMet' | 'lastGoalMetDate' | 'currentStreak' | 'longestStreak' | 'longestStreakBeforeToday'>> {
   const isGoalMet = goal > 0 && consumed >= goal;
   if (isGoalMet === state.todayGoalMet) return {};
 
@@ -336,12 +352,14 @@ function calculateGoalStatusUpdate(
       todayGoalMet: true,
       lastGoalMetDate: today,
       currentStreak: newStreak,
+      longestStreakBeforeToday: state.longestStreak,
       longestStreak: Math.max(state.longestStreak, newStreak),
     };
   }
 
   return {
     todayGoalMet: false,
+    longestStreak: state.longestStreakBeforeToday ?? state.longestStreak,
     lastGoalMetDate: state.todayGoalMet && state.lastGoalMetDate === today && state.currentStreak > 1
       ? getPreviousDate(today) : findLatestGoalMetDate(state.history),
     currentStreak: Math.max(recalculateStreakFromHistory(state.history, false, today),
@@ -359,8 +377,11 @@ export const useAppStore = create<AppState>()(
 
       userProfile: defaultProfile,
 
-      intakeVersion: 1,
-      planVersion: 2,
+      trackingMode: 'water',
+      intakeVersion: undefined,
+      planVersion: 3,
+      waterGoalMl: DEFAULT_WATER_GOAL_ML,
+      waterGoalMode: 'calculated',
       manualFluidGoalMl: null,
       waterHabitGoalMl: null,
       baseGoal: 2000,
@@ -375,6 +396,7 @@ export const useAppStore = create<AppState>()(
       // Streak defaults
       currentStreak: 0,
       longestStreak: 0,
+      longestStreakBeforeToday: 0,
       lastGoalMetDate: null,
       todayGoalMet: false,
 
@@ -408,18 +430,54 @@ export const useAppStore = create<AppState>()(
 
       updateProfile: (profile) => {
         get().checkAndResetDay();
-        set((state) => {
+        set(state => {
           const userProfile = { ...state.userProfile, ...profile };
-          const referenceChanged = (['age', 'gender', 'lifeStage'] as const).some(key =>
-            Object.hasOwn(profile, key) && profile[key] !== state.userProfile[key]);
-          const baseGoal = referenceChanged ? resolveFluidGoal(userProfile, state.manualFluidGoalMl) : state.baseGoal;
-          return { userProfile, baseGoal, dailyGoal: baseGoal, planVersion: referenceChanged ? 2 : state.planVersion,
-            ...calculateGoalStatusUpdate(state, state.consumed, baseGoal) };
+          const goal = state.waterGoalMode === 'manual' ? state.waterGoalMl : estimatePersonalWaterGoal(userProfile);
+          const todayExerciseLogs = canEstimateExerciseWater(userProfile) && goal > 0 ? state.todayExerciseLogs
+            : state.todayExerciseLogs.map(log => ({ ...log, waterGoalAdditionMl: 0 }));
+          const dailyGoal = calculateDailyGoalFromState(goal, [], todayExerciseLogs, 0);
+          return { userProfile, todayExerciseLogs, waterGoalMl: goal, baseGoal: goal, dailyGoal,
+            ...calculateGoalStatusUpdate(state, state.consumed, dailyGoal) };
+        });
+      },
+
+      useCalculatedWaterGoal: () => {
+        get().checkAndResetDay();
+        set(state => {
+          const goal = estimatePersonalWaterGoal(state.userProfile);
+          const todayExerciseLogs = goal > 0 ? state.todayExerciseLogs
+            : state.todayExerciseLogs.map(log => ({ ...log, waterGoalAdditionMl: 0 }));
+          const dailyGoal = calculateDailyGoalFromState(goal, [], todayExerciseLogs, 0);
+          return { waterGoalMode: 'calculated', waterGoalMl: goal, baseGoal: goal, dailyGoal, todayExerciseLogs,
+            ...calculateGoalStatusUpdate(state, state.consumed, dailyGoal) };
+        });
+      },
+
+      setWaterGoal: (goal) => {
+        if (!isValidWaterGoal(goal)) return;
+        get().checkAndResetDay();
+        set(state => {
+          const todayExerciseLogs = goal > 0 ? state.todayExerciseLogs
+            : state.todayExerciseLogs.map(log => ({ ...log, waterGoalAdditionMl: 0 }));
+          const dailyGoal = calculateDailyGoalFromState(goal, [], todayExerciseLogs, 0);
+          return { waterGoalMode: 'manual', waterGoalMl: goal, baseGoal: goal, dailyGoal, todayExerciseLogs, planVersion: 3,
+            ...calculateGoalStatusUpdate(state, state.consumed, dailyGoal) };
+        });
+      },
+
+      removeWater: (id) => {
+        get().checkAndResetDay();
+        set(state => {
+          const removed = state.todayLogs.find(log => log.id === id);
+          if (!removed) return {};
+          const consumed = Math.max(0, state.consumed - removed.amount);
+          return { consumed, todayLogs: state.todayLogs.filter(log => log.id !== id),
+            ...calculateGoalStatusUpdate(state, consumed, state.dailyGoal) };
         });
       },
 
       addWater: (amount) => {
-        if (!Number.isFinite(amount) || amount <= 0) return;
+        if (!isValidDrinkAmount(amount)) return;
         get().checkAndResetDay();
 
         const log: WaterLog = {
@@ -442,18 +500,21 @@ export const useAppStore = create<AppState>()(
         const state = get();
         const today = getLogicalDate();
         const record: DailyRecord = {
-          intakeVersion: state.intakeVersion,
+          trackingMode: 'water',
+          intakeVersion: undefined,
           planVersion: state.planVersion,
+          legacyFluid: state.legacyFluidDay?.date === today ? state.legacyFluidDay : undefined,
           date: today,
           consumed: state.consumed,
           goal: state.dailyGoal,
-          baseGoal: state.planVersion === 2 ? state.baseGoal : state.previousPlanBaseGoalMl ?? state.baseGoal,
+          baseGoal: state.baseGoal,
           logs: state.todayLogs,
           beverageLogs: state.todayBeverageLogs,
           exerciseLogs: state.todayExerciseLogs,
         };
         set((prev) => ({
-          intakeVersion: 1,
+          trackingMode: 'water',
+          intakeVersion: undefined,
           consumed: 0,
           todayLogs: [],
           todayBeverageLogs: [],
@@ -478,6 +539,7 @@ export const useAppStore = create<AppState>()(
 
       checkAndResetDay: () => {
         const state = get();
+        if (!state.hasHydrated) return;
         const today = getLogicalDate();
         const lastDate = state.lastResetDate;
 
@@ -489,7 +551,7 @@ export const useAppStore = create<AppState>()(
 
         // If the stored date is different from today, archive and reset
         if (lastDate !== today) {
-          const nextBase = resolveFluidGoal(state.userProfile, state.manualFluidGoalMl);
+          const nextBase = state.waterGoalMl;
           const gapDays = daysBetween(lastDate, today);
           console.log(`[AppStore] Day changed: ${lastDate} → ${today} (${gapDays} gün fark). Resetting daily data.`);
 
@@ -501,12 +563,14 @@ export const useAppStore = create<AppState>()(
             || state.todayExerciseLogs.length > 0
           ) {
             const record: DailyRecord = {
-              intakeVersion: state.intakeVersion,
+              trackingMode: 'water',
+              intakeVersion: undefined,
               planVersion: state.planVersion,
+              legacyFluid: state.legacyFluidDay?.date === lastDate ? state.legacyFluidDay : undefined,
               date: lastDate,
               consumed: state.consumed,
               goal: state.dailyGoal,
-              baseGoal: state.planVersion === 2 ? state.baseGoal : state.previousPlanBaseGoalMl ?? state.baseGoal,
+              baseGoal: state.baseGoal,
               logs: state.todayLogs,
               beverageLogs: state.todayBeverageLogs,
               exerciseLogs: state.todayExerciseLogs,
@@ -519,8 +583,9 @@ export const useAppStore = create<AppState>()(
               const verifiedStreak = gapDays === 1 && state.todayGoalMet && state.dailyGoal > 0 && state.consumed >= state.dailyGoal
                 ? Math.max(verified, state.currentStreak) : verified;
               return {
-                intakeVersion: 1,
-                planVersion: 2,
+                trackingMode: 'water',
+                intakeVersion: undefined,
+                planVersion: 3,
                 baseGoal: nextBase,
                 consumed: 0,
                 todayLogs: [],
@@ -540,6 +605,7 @@ export const useAppStore = create<AppState>()(
                 lastWeatherGoalChangeReason: null,
                 history: newHistory,
                 todayGoalMet: false,
+                longestStreakBeforeToday: state.longestStreak,
                 currentStreak: verifiedStreak,
               };
             });
@@ -547,8 +613,9 @@ export const useAppStore = create<AppState>()(
             // Hiç veri yoksa da streak'i history'den doğrula
             const verifiedStreak = recalculateStreakFromHistory(state.history, false, today);
             set({
-              intakeVersion: 1,
-              planVersion: 2,
+              trackingMode: 'water',
+              intakeVersion: undefined,
+              planVersion: 3,
               baseGoal: nextBase,
               consumed: 0,
               todayLogs: [],
@@ -567,6 +634,7 @@ export const useAppStore = create<AppState>()(
               lastWeatherGoalChangeMl: 0,
               lastWeatherGoalChangeReason: null,
               todayGoalMet: false,
+              longestStreakBeforeToday: state.longestStreak,
               currentStreak: verifiedStreak,
             });
           }
@@ -574,98 +642,34 @@ export const useAppStore = create<AppState>()(
         }
       },
 
-      setDailyGoal: (goal) => get().setManualFluidGoal(goal),
-      setWaterHabitGoal: (goal) => {
-        if (goal !== null && (!isValidFluidPlan(goal) || goal === 0)) return;
-        set({ waterHabitGoalMl: goal });
-      },
-      setManualFluidGoal: (goal) => {
-        if (goal !== null && !isValidFluidPlan(goal)) return;
-        get().checkAndResetDay();
-        set((state) => {
-          const baseGoal = resolveFluidGoal(state.userProfile, goal);
-          return { manualFluidGoalMl: goal, planVersion: 2, baseGoal, dailyGoal: baseGoal,
-            ...calculateGoalStatusUpdate(state, state.consumed, baseGoal) };
-        });
-      },
-      setBaseGoal: (goal) => set((state) => {
-        if (!isValidFluidPlan(goal)) return {};
-        goal = state.manualFluidGoalMl ?? goal;
-        const dailyGoal = calculateDailyGoalFromState(
-          goal,
-          state.todayBeverageLogs,
-          state.todayExerciseLogs,
-          state.weatherAdjustmentMl
-        );
-        return {
-          baseGoal: goal,
-          dailyGoal,
-          ...calculateGoalStatusUpdate(state, state.consumed, dailyGoal),
-        };
-      }),
+      // Retired fluid-plan aliases are kept for storage/client compatibility only.
+      setDailyGoal: (goal) => get().setWaterGoal(goal),
+      setBaseGoal: (goal) => get().setWaterGoal(goal),
+      setManualFluidGoal: (goal) => get().setWaterGoal(goal ?? DEFAULT_WATER_GOAL_ML),
+      setWaterHabitGoal: (goal) => { if (goal !== null) get().setWaterGoal(goal); },
 
-      // ─── Beverage Actions ─────────────────────────
-      addBeverage: (logData) => {
-        const beverage = getBeverageById(logData.beverageId);
-        if (!beverage || !isValidDrinkAmount(logData.amountMl)) return;
-        get().checkAndResetDay();
-        const log: BeverageLog = {
-          ...logData,
-          ...beverageNutrition(logData.beverageId, logData.amountMl),
-          nutritionVersion: 1,
-          beverageName: beverage.name,
-          emoji: beverage.emoji,
-          quantity: logData.amountMl / beverage.defaultServingMl,
-          waterCompensation: 0,
-          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          timestamp: Date.now(),
-        };
-        set((state) => {
-          const newBeverageLogs = [...state.todayBeverageLogs, log];
-          const newGoal = calculateDailyGoalFromState(
-            state.baseGoal,
-            newBeverageLogs,
-            state.todayExerciseLogs,
-            state.weatherAdjustmentMl
-          );
-          return {
-            todayBeverageLogs: newBeverageLogs,
-            dailyGoal: newGoal,
-            consumed: state.consumed + creditedBeverageMl(log),
-            ...calculateGoalStatusUpdate(state, state.consumed + creditedBeverageMl(log), newGoal),
-          };
-        });
-        // Root layout reconciles reminders when intake, target or day changes.
-      },
-
-      removeBeverage: (id) => {
-        get().checkAndResetDay();
-        set((state) => {
-          const removed = state.todayBeverageLogs.find((log) => log.id === id);
-          const consumed = Math.max(0, state.consumed - (removed ? creditedBeverageMl(removed) : 0));
-          const newBeverageLogs = state.todayBeverageLogs.filter((l) => l.id !== id);
-          const newGoal = calculateDailyGoalFromState(
-            state.baseGoal,
-            newBeverageLogs,
-            state.todayExerciseLogs,
-            state.weatherAdjustmentMl
-          );
-          return {
-            todayBeverageLogs: newBeverageLogs,
-            dailyGoal: newGoal,
-            consumed,
-            ...calculateGoalStatusUpdate(state, consumed, newGoal),
-          };
-        });
-        // Root layout reconciles reminders when intake, target or day changes.
-      },
+      // Drink entry was removed. Old records remain available in persisted archives.
+      addBeverage: (_logData) => {},
+      removeBeverage: (id) => set(state => ({ todayBeverageLogs: state.todayBeverageLogs.filter(log => log.id !== id) })),
 
       // ─── Exercise Actions ─────────────────────────
       addExercise: (logData) => {
         get().checkAndResetDay();
+        const state = get();
+        const activity = calculateExerciseHydration({ exerciseId: logData.exerciseId,
+          durationMinutes: logData.durationMinutes, distance: logData.distance,
+          distanceUnit: logData.distanceUnit, manualIntensity: logData.intensity });
+        const suggested = getExerciseDistanceError(logData) ? 0 : estimateExerciseGoalAddition({ durationMinutes: logData.durationMinutes,
+          metValue: activity.metValue, profile: state.userProfile, baseGoalMl: state.baseGoal,
+          existingAdditionMl: exerciseGoalAddition(state.todayExerciseLogs) });
+        const requested = logData.waterGoalAdditionMl;
+        const addition = typeof requested === 'number' && Number.isFinite(requested) && requested > 0
+          ? Math.min(suggested, Math.floor(requested / 50) * 50) : 0;
         const log: ExerciseLog = {
           ...logData,
           waterCompensation: 0,
+          waterGoalAdditionMl: addition,
+          waterGoalAdditionVersion: EXERCISE_WATER_PLAN_VERSION,
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           timestamp: Date.now(),
         };
@@ -687,6 +691,7 @@ export const useAppStore = create<AppState>()(
       },
 
       removeExercise: (id) => {
+        get().checkAndResetDay();
         set((state) => {
           const newExerciseLogs = state.todayExerciseLogs.filter((l) => l.id !== id);
           const newGoal = calculateDailyGoalFromState(
@@ -825,10 +830,15 @@ export const useAppStore = create<AppState>()(
           manualFluidGoalMl: null,
           waterHabitGoalMl: null,
           previousPlanBaseGoalMl: undefined,
-          planVersion: 2,
+          legacyFluidDay: undefined,
+          legacyFluidStats: undefined,
+          waterGoalMl: DEFAULT_WATER_GOAL_ML,
+          waterGoalMode: 'calculated',
+          planVersion: 3,
           baseGoal: 2000,
           dailyGoal: 2000,
-          intakeVersion: 1,
+          trackingMode: 'water',
+          intakeVersion: undefined,
           consumed: 0,
           todayLogs: [],
           todayBeverageLogs: [],
@@ -853,6 +863,7 @@ export const useAppStore = create<AppState>()(
           focusModeEnabled: false,
           currentStreak: 0,
           longestStreak: 0,
+          longestStreakBeforeToday: 0,
           lastGoalMetDate: null,
           todayGoalMet: false,
           showQuickAddModal: false,
@@ -862,7 +873,8 @@ export const useAppStore = create<AppState>()(
 
       resetWaterData: () => {
         set((state) => ({
-          intakeVersion: 1,
+          trackingMode: 'water',
+          intakeVersion: undefined,
           consumed: 0,
           todayLogs: [],
           todayBeverageLogs: [],
@@ -877,6 +889,7 @@ export const useAppStore = create<AppState>()(
           ),
           currentStreak: 0,
           longestStreak: 0,
+          longestStreakBeforeToday: 0,
           lastGoalMetDate: null,
           todayGoalMet: false,
         }));
@@ -888,21 +901,53 @@ export const useAppStore = create<AppState>()(
       version: STORE_VERSION,
       migrate: (persisted, version) => {
         const state = persisted as Partial<AppState>;
-        if (version >= 2) return state;
-        // Preserve past records, achievements, and this day's effective target.
-        // Reconstruct only known new-format volumes for a pre-v1 current day.
-        const sameDay = state.lastResetDate === getLogicalDate();
-        const consumed = (state.consumed ?? 0) + (version < 1 && sameDay
-          ? (state.todayBeverageLogs ?? []).reduce((sum, log) => sum + creditedBeverageMl(log), 0) : 0);
-        return { ...state, consumed, manualFluidGoalMl: null, waterHabitGoalMl: null,
-          previousPlanBaseGoalMl: sameDay ? state.baseGoal : undefined, planVersion: undefined,
-          baseGoal: sameDay ? state.dailyGoal ?? state.baseGoal ?? 2000 : state.baseGoal ?? 2000,
+        if (version >= 5) return state;
+        if (version === 4) return { ...state,
+          todayExerciseLogs: state.todayExerciseLogs?.map(log => ({ ...log, waterGoalAdditionMl: 0, waterGoalAdditionVersion: undefined })) };
+        // V3 targets were explicitly selected: preserve them. Earlier automatic
+        // profiles regain their calculated target without changing water records.
+        if (version === 3) return { ...state, waterGoalMode: 'manual' };
+        const history = state.history ?? [];
+        const personalGoal = state.userProfile ? estimatePersonalWaterGoal(state.userProfile) : 0;
+        const calculated = personalGoal > 0 && state.manualFluidGoalMl == null && state.waterHabitGoalMl == null;
+        const goal = calculated ? personalGoal : waterGoalForUpgrade(state);
+        const consumed = recordedWaterMl({ consumed: state.consumed,
+          logs: state.todayLogs, intakeVersion: version < 1 ? undefined : 1 });
+        const today = getLogicalDate();
+        const storedDay = state.lastResetDate ?? today;
+        const todayGoalMet = goal > 0 && consumed >= goal;
+        const currentStreak = recalculateStreakFromHistory(history, todayGoalMet, storedDay);
+        let longestStreak = currentStreak;
+        for (const record of history) {
+          longestStreak = Math.max(longestStreak, recalculateStreakFromHistory(history,
+            record.goal > 0 && recordedWaterMl(record) >= record.goal, record.date));
+        }
+        return { ...state, trackingMode: 'water', planVersion: 3, intakeVersion: undefined,
+          waterGoalMode: calculated ? 'calculated' : 'manual',
+          waterGoalMl: goal, baseGoal: goal, dailyGoal: goal, consumed, todayGoalMet,
+          currentStreak: version < 1 ? state.currentStreak ?? currentStreak : currentStreak,
+          longestStreak: version < 1 ? Math.max(state.longestStreak ?? 0, longestStreak) : longestStreak,
+          lastGoalMetDate: todayGoalMet ? storedDay : findLatestGoalMetDate(history),
+          legacyFluidStats: version >= 1 ? { currentStreak: state.currentStreak ?? 0,
+            longestStreak: state.longestStreak ?? 0, lastGoalMetDate: state.lastGoalMetDate ?? null } : undefined,
+          legacyFluidDay: version >= 1 && state.lastResetDate ? { date: state.lastResetDate,
+            consumed: state.consumed ?? 0, goal: state.dailyGoal ?? 0, baseGoal: state.baseGoal ?? 0 } : undefined,
           backgroundLocationEnabled: false, weatherExposurePlan: null, weatherAdjustmentMl: 0,
-          lastWeatherGoalChangeMl: 0, lastWeatherGoalChangeReason: null,
-          intakeVersion: sameDay ? 1 : version < 1 ? undefined : state.intakeVersion };
+          lastWeatherGoalChangeMl: 0, lastWeatherGoalChangeReason: null };
       },
       storage: createJSONStorage(() => zustandStorage),
-      onRehydrateStorage: () => (state) => {
+      merge: (persisted, current) => {
+        const saved = persisted as Partial<AppState> | undefined;
+        const merged = { ...current, ...saved };
+        const todayExerciseLogs = canEstimateExerciseWater(merged.userProfile) && merged.baseGoal > 0 ? merged.todayExerciseLogs
+          : merged.todayExerciseLogs.map(log => ({ ...log, waterGoalAdditionMl: 0 }));
+        return { ...merged, hasHydrated: false,
+          todayExerciseLogs,
+          dailyGoal: calculateDailyGoalFromState(merged.baseGoal, [], todayExerciseLogs, 0),
+          longestStreakBeforeToday: saved?.longestStreakBeforeToday ?? saved?.longestStreak ?? 0 };
+      },
+      onRehydrateStorage: () => (state, error) => {
+        if (error || !state) return;
         useAppStore.setState({ hasHydrated: true });
         if (state) {
           // Rehydration has finished, now we can safely check and reset the day
@@ -919,6 +964,7 @@ export async function ensureAppStoreHydrated(): Promise<void> {
   if (!useAppStore.persist.hasHydrated()) {
     await useAppStore.persist.rehydrate();
   }
+  if (!useAppStore.persist.hasHydrated()) throw new Error('App data could not be read.');
 }
 
 /** Ensures background task state is on disk before the OS suspends JS. */
@@ -927,4 +973,5 @@ export async function flushAppStore(): Promise<void> {
     STORE_KEY,
     JSON.stringify({ state: useAppStore.getState(), version: STORE_VERSION })
   );
+  await storageHealth.flush(STORE_KEY);
 }

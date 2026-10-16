@@ -113,8 +113,10 @@ export async function fetchHourlyWeatherForCoordinates(
   }
 
   const params = [
-    `latitude=${latitude.toFixed(4)}`,
-    `longitude=${longitude.toFixed(4)}`,
+    // Apply data minimisation at the network boundary for every caller,
+    // including manual-city geocoding and future integrations.
+    `latitude=${(Math.round(latitude * 100) / 100).toFixed(2)}`,
+    `longitude=${(Math.round(longitude * 100) / 100).toFixed(2)}`,
     'current=temperature_2m,relative_humidity_2m,apparent_temperature',
     'forecast_days=1',
     'timeformat=unixtime',

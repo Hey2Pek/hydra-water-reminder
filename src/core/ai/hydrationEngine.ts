@@ -1,5 +1,5 @@
 import type { UserProfile, BeverageLog, ExerciseLog } from '../../store/useAppStore';
-import { referenceFluidGoal } from '../fluid-plan';
+import { estimateWaterBaseline, activityWaterAllowance } from '../personal-water-goal';
 
 // ─── Types ──────────────────────────────────────────────────
 interface ContextData {
@@ -19,14 +19,15 @@ interface TimeSlot {
 // ─── HydrationEngine ───────────────────────────────────────
 export class HydrationEngine {
 
-  /** Reference-based drink-volume plan; food share is an explicit assumption. */
+  /** Changeable adult starting estimate, not an exact medical requirement. */
   static calculateBaseGoal(profile: UserProfile): number {
-    return referenceFluidGoal(profile);
+    return estimateWaterBaseline(profile);
   }
 
   /** Activity/weather metadata cannot establish a personal fluid-loss amount. */
   static calculateDynamicGoal(baseGoal: number, profile: UserProfile, _context?: ContextData): number {
-    return Number.isFinite(baseGoal) && baseGoal >= 0 ? baseGoal : referenceFluidGoal(profile);
+    const baseline = Number.isFinite(baseGoal) && baseGoal >= 0 ? baseGoal : estimateWaterBaseline(profile);
+    return baseline > 0 ? baseline + activityWaterAllowance(profile) : 0;
   }
 
   /**

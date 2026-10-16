@@ -24,8 +24,8 @@ const profile: UserProfile = {
 };
 
 describe('HydrationEngine', () => {
-  it('uses the explicit general reference instead of multiplying body weight', () => {
-    expect(HydrationEngine.calculateBaseGoal(profile)).toBe(1800);
+  it('restores the changeable adult body-weight starting estimate', () => {
+    expect(HydrationEngine.calculateBaseGoal(profile)).toBe(2100);
   });
 
   it('keeps the adult demographic floor for a low body weight', () => {

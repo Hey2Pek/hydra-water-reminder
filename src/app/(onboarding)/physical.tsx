@@ -1,3 +1,4 @@
+import { useDurableSave } from '../../components/use-durable-save';
 import { useTranslation } from "../../i18n";
 import React, { useState } from 'react';
 import {
@@ -33,10 +34,10 @@ export default function PhysicalScreen() {
   const validation = validatePhysicalProfile({ age, weight, height: heightVal, gender });
   const canContinue = validation.valid;
 
+  const durable = useDurableSave(() => router.push('/(onboarding)/lifestyle'));
   const handleContinue = () => {
     if (!validation.valid) return;
-    updateProfile(validation.values);
-    router.push('/(onboarding)/lifestyle');
+    return durable.save(() => updateProfile(validation.values));
   };
 
   return (
@@ -52,10 +53,10 @@ export default function PhysicalScreen() {
       >
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.step}>01 / 05</Text>
+          <Text style={styles.step}>01 / 04</Text>
           <Text style={styles.title}>{t("Sizin hakkınızda")}</Text>
           <Text style={styles.subtitle}>
-            {t("Yaş ve seçtiğiniz referans grubuna göre değiştirilebilir bir sıvı planı oluşturacağız. Boy ve kilo isteğe bağlıdır; tıbbi ihtiyaç hesaplanmaz.")}</Text>
+            {t("Bilgilerinize göre bir başlangıç su hedefi hesaplayalım.")}</Text>
         </View>
 
         {/* Gender Selector */}
@@ -139,9 +140,10 @@ export default function PhysicalScreen() {
           {heightVal.length > 0 && validation.errors.height && <Text accessibilityRole="alert" style={styles.fieldError}>{t(validation.errors.height)}</Text>}
         </View>
 
-        {/* Continue */}
+        {durable.failed && <Text accessibilityRole="alert" style={{ color: colors.error }}>{t('Kaydedilemedi. Tekrar deneyin.')}</Text>}
+      {/* Continue */}
         <View style={styles.footer}>
-          <GlassPrimaryButton style={[styles.button, !canContinue && styles.buttonDisabled]} textStyle={styles.buttonText} label={t("Devam Et")} onPress={handleContinue} disabled={!canContinue} />
+          <GlassPrimaryButton style={[styles.button, !canContinue && styles.buttonDisabled]} textStyle={styles.buttonText} label={t("Devam Et")} onPress={handleContinue} disabled={durable.busy || !canContinue} />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

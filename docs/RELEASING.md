@@ -5,10 +5,12 @@
 - Expo SDK 56; mevcut uygulama ve EAS proje kimliği korunur.
 - Uygulama sürümü: 1.1.1.
 - `eas.json`: `cli.appVersionSource = remote`, `production.distribution = store`, `production.autoIncrement = true`.
-- 15 Ekim 2026 hazırlık kontrolünde uzaktaki iOS build numarası 2 idi. Yeni production build numarayı otomatik artırır. Sayaç elle geri alınmamalıdır.
+- 16 Ekim 2026 hazırlık kontrolünde uzaktaki iOS build numarası 3. Başka build araya girmezse sonraki production build 4 olur; otomatik artırma açıktır. Sayaç elle geri alınmamalıdır.
 - Native klasörler repoda tutulmaz; EAS yapılandırma eklentilerinden üretir.
 
 ## Build öncesi
+
+16 Ekim son kontrolünde TypeScript, ESLint ve 28 paket / 332 test geçti. iOS JavaScript/Hermes dışa aktarımı ve SDK bağımlılık uyum kontrolü başarılı; bunlar native build değildir. Expo Doctor ilk denemede dış servis hatası verdi, yeniden kontrolde 18/18 başarılı oldu. Bağımlılık güvenliği taraması ise temiz değildir: 0 kritik, 28 yüksek, 16 orta paket seviyesinde uyarı sürer. Bu kaynak hazırlığı App Review veya gerçek iPhone kabul testinin tamamlandığı anlamına gelmez.
 
 Proje kökünde:
 
@@ -53,7 +55,9 @@ npx eas-cli@latest submit --platform ios --profile production --id BUILD_ID
 
 ## Cihaz kabul kontrolü
 
-Yeni TestFlight build'inde onboarding, klavye/buton yerleşimi, Türkçe/İngilizce, bildirim izni ve plan dolunca durması, konum iznini reddetme/kapatma, kişisel plan ve hedefsiz izleme, eski veri geçişi kontrol edilmelidir. Liquid Glass destekli iPhone ve azaltılmış saydamlık ayarları ayrıca denenmelidir. JavaScript dışa aktarımı native iPhone testinin yerine geçmez.
+Yeni TestFlight build'inde onboarding, klavye/buton yerleşimi, Türkçe/İngilizce, bildirim izni ve plan dolunca durması, konum iznini reddetme/kapatma, su hedefi ve hedefsiz izleme, 2940 ml eski sıvı toplamının bilinen 700 ml suya güvenli geçişi kontrol edilmelidir. Egzersiz onaysızken hedefi değiştirmemeli; açık onay verilen tahmin yalnızca bugüne eklenmeli, silme/yeniden açma/gün değişiminde doğru korunmalı veya geri alınmalıdır. Liquid Glass destekli iPhone ve azaltılmış saydamlık ayarları ayrıca denenmelidir. JavaScript dışa aktarımı native iPhone testinin yerine geçmez.
+
+Bildirimler artık altı sıcak, ilerleme iddiası içermeyen su molası mesajını sırayla kullanır. Hiç su kaydı yokken “hedefine az kaldı” mesajı gönderilmez. Yeni iPhone bildiriminde Hydra ikonunun göründüğü ayrıca doğrulanmalıdır: son EAS 1.1.1 (3) IPA'sında çıkarılan iPhone/iPad ikonları doğru Hydra görselidir, ancak cihazda bildirimin Expo ikonuyla görünmesinin nedeni henüz doğrulanmamıştır. Yerel kayıtları kaybettirebileceği için uygulamayı silmek varsayılan çözüm değildir.
 
 ## Kaynak ve yükleme güvenliği
 

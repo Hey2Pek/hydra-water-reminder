@@ -1,3 +1,4 @@
+import { useDurableSave } from '../../components/use-durable-save';
 import { useTranslation } from "../../i18n";
 import React, { useState } from 'react';
 import {
@@ -31,13 +32,13 @@ export default function LifestyleScreen() {
 
 
 
+  const durable = useDurableSave(() => router.push('/(onboarding)/sleep'));
   const handleContinue = () => {
-    updateProfile({
+    return durable.save(() => updateProfile({
       activityLevel: activity,
 
 
-    });
-    router.push('/(onboarding)/sleep');
+    }));
   };
 
   return (
@@ -48,10 +49,10 @@ export default function LifestyleScreen() {
     >
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.step}>02 / 05</Text>
+        <Text style={styles.step}>02 / 04</Text>
         <Text style={styles.title}>{t("Yaşam tarzınız")}</Text>
         <Text style={styles.subtitle}>
-          {t("Günlük hareketinizi bağlam olarak kaydedebilirsiniz. Bu seçim otomatik mililitre eklemez; egzersizleri gerçekleştiğinde kaydedin.")}</Text>
+          {t("Antrenman dışındaki günlük hareketinizi seçin.")}</Text>
       </View>
 
       {/* Activity Level */}
@@ -82,9 +83,10 @@ export default function LifestyleScreen() {
 
 
 
-      <Text style={styles.sectionNote}>{t('Aktivite seviyesi kişisel ter kaybını ölçmez. Yoğun fiziksel işte genel plan yeterli olmayabilir.')}</Text>
+      <Text style={styles.sectionNote}>{t('Egzersizlerinizi daha sonra kaydedebilirsiniz.')}</Text>
+      {durable.failed && <Text accessibilityRole="alert" style={{ color: colors.error }}>{t('Kaydedilemedi. Tekrar deneyin.')}</Text>}
       {/* Continue */}
-      <GlassPrimaryButton style={styles.button} textStyle={styles.buttonText} label={t("Devam Et")} onPress={handleContinue} />
+      <GlassPrimaryButton style={styles.button} textStyle={styles.buttonText} label={t("Devam Et")} onPress={handleContinue} disabled={durable.busy} />
     </ScrollView>
   );
 }

@@ -2,10 +2,14 @@ import { getLogicalDate } from '../logical-date';
 
 export const REMINDER_PREFIX = 'hydra-reminder-';
 export const MAX_PENDING_REMINDERS = 64;
+export const REMINDER_TITLE = 'Bir su molası 💧';
 export const REMINDER_MESSAGES = [
-  'Su molası vermek ister misiniz? İçtiklerinizi Hydra’ya kaydedebilirsiniz.',
-  'Kısa bir mola: suyunuzu yanınıza alın, içtiğinizde kaydetmeyi unutmayın.',
-  'Günlük içecek kayıtlarınıza göz atmak için Hydra’yı açabilirsiniz.',
+  'Küçük bir mola, birkaç yudum su. 💧',
+  'Günün koşturmacasında suyunuzu unutmayın.',
+  'Bir nefes alın, suyunuzdan bir yudum alın.',
+  'Suyunuz yanınızda mı? Küçük bir mola iyi gelebilir.',
+  'Kendinize bir su molası ayırın. 💙',
+  'Su içtiyseniz kaydetmeyi de unutmayın.',
 ] as const;
 
 export interface ReminderState {
@@ -35,7 +39,7 @@ export function reminderIntervalMinutes(state: ReminderState): number {
   return Number.isFinite(hours) && hours > 0 ? Math.min(1440, Math.max(15, Math.round(hours * 60))) : 90;
 }
 export function remindersEnabled(state: ReminderState): boolean {
-  return state.dailyGoal > 0 && state.hasHydrated && state.isOnboarded && state.notificationsEnabled && !state.focusModeEnabled;
+  return Number.isFinite(state.dailyGoal) && state.dailyGoal >= 0 && state.hasHydrated && state.isOnboarded && state.notificationsEnabled && !state.focusModeEnabled;
 }
 export function goalMetToday(state: ReminderState, now = new Date()): boolean {
   return state.lastResetDate === getLogicalDate(now) && Number.isFinite(state.dailyGoal) &&
@@ -80,6 +84,8 @@ export function createReminderPlan(state: ReminderState, now = new Date(), capac
   return [...dates.values()].sort((a, b) => a.getTime() - b.getTime()).slice(0, limit).map((date) => ({
     identifier: `${REMINDER_PREFIX}${date.getTime()}`,
     date, logicalDate: getLogicalDate(date),
-    message: REMINDER_MESSAGES[Math.floor((date.getHours() * 60 + date.getMinutes()) / 15) % REMINDER_MESSAGES.length],
+    // Rotate all six messages by the scheduled slot, not a random draw or
+    // current intake. Anchoring to wake time keeps retained alarms stable.
+    message: REMINDER_MESSAGES[Math.floor(((date.getHours() * 60 + date.getMinutes() - wake + 1440) % 1440) / interval) % REMINDER_MESSAGES.length],
   }));
 }

@@ -1,8 +1,24 @@
-import { fetchHourlyWeatherForCoordinates } from '../src/core/weather/weatherService';
+import { fetchHourlyWeatherForCoordinates, fetchHourlyWeatherForCity } from '../src/core/weather/weatherService';
 import { fetch } from 'expo/fetch';
 jest.mock('expo/fetch',()=>({fetch:jest.fn()}));
 const reply=(humidity=85)=>({ok:true,json:async()=>({current:{time:1700000000,temperature_2m:35,relative_humidity_2m:humidity,apparent_temperature:42}})});
 beforeEach(()=>jest.mocked(fetch).mockReset());
+it('sends only two-decimal coordinates to the forecast service for every caller',async()=>{
+ jest.mocked(fetch).mockResolvedValue(reply() as any);
+ await fetchHourlyWeatherForCoordinates(40.1956,29.0623);
+ const url = new URL(String(jest.mocked(fetch).mock.calls[0][0]));
+ expect(url.searchParams.get('latitude')).toBe('40.20');
+ expect(url.searchParams.get('longitude')).toBe('29.06');
+});
+it('also minimises manually geocoded city coordinates and does not attach profile data',async()=>{
+ jest.mocked(fetch).mockResolvedValueOnce({ok:true,json:async()=>({results:[{name:'Bursa',latitude:40.1956,longitude:29.0623}]})} as any)
+ .mockResolvedValueOnce(reply() as any);
+ await fetchHourlyWeatherForCity('Bursa');
+ const url = new URL(String(jest.mocked(fetch).mock.calls[1][0]));
+ expect(url.searchParams.get('latitude')).toBe('40.20');
+ expect(url.searchParams.get('longitude')).toBe('29.06');
+ expect(url.toString()).not.toMatch(/weight|age|gender|consumed|exercise/);
+});
 it('accepts current weather without requiring an unused hourly exposure forecast',async()=>{
  jest.mocked(fetch).mockResolvedValue(reply() as any);
  const weather=await fetchHourlyWeatherForCoordinates(40,29);

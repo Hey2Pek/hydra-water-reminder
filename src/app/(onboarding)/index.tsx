@@ -22,14 +22,14 @@ export default function WelcomeScreen() {
         <Text style={styles.label}>HYDRA</Text>
         <Text style={styles.title}>{t("Sizin bedeniniz.")}{'\n'}{t("Sizin ritminiz.")}{'\n'}{t("Sizin suyunuz.")}</Text>
         <Text style={styles.subtitle}>
-          {t("Su içme alışkanlığınızı takip edin; profilinize ve günlük koşullara göre tahmini bir hedef oluşturun.")}</Text>
+          {t("Su içmeyi hatırlayın. Günlük alışkanlığınızı kolayca takip edin.")}</Text>
       </View>
 
       <View style={styles.footer}>
         <GlassPrimaryButton style={styles.button} textStyle={styles.buttonText} label={t("Başlayın")} onPress={() => router.push('/(onboarding)/physical')} />
 
         <Text style={styles.footerNote}>
-          {t("2 dakikadan az sürer")}</Text>
+          {t("Bir dakikada başlayın")}</Text>
       </View>
     </View>
   );

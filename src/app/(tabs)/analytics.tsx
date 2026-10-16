@@ -1,14 +1,12 @@
 import { useTranslation } from "../../i18n";
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, PanResponder } from 'react-native';
-import { Lightbulb } from 'phosphor-react-native';
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
 import { useGlassScrollPadding } from '../../components/ui/liquid-glass';
 import { useAppStore } from '../../store/useAppStore';
-import { planProgress } from '../../core/fluid-plan';
-import { HydrationEngine } from '../../core/ai/hydrationEngine';
+import { recordedWaterMl } from '../../core/water-plan';
 
 const BAR_MAX_HEIGHT = 120;
 
@@ -86,7 +84,7 @@ export default function AnalyticsScreen() {
       const dateStr = `${year}-${month}-${day}`;
 
       const records = history.filter((h) => h.date === dateStr);
-      let totalConsumed = records.reduce((sum, r) => sum + r.consumed, 0);
+      let totalConsumed = records.reduce((sum, r) => sum + recordedWaterMl(r), 0);
       let lastGoal = records.length > 0 ? records[records.length - 1].goal : dailyGoal;
 
       const isToday = dateStr === todayDateStr;
@@ -108,12 +106,6 @@ export default function AnalyticsScreen() {
 
     return result;
   }, [t, history, consumed, dailyGoal, weekOffset]);
-
-  const consistencyScore = useMemo(() => {
-    return HydrationEngine.calculateConsistencyScore(
-      weekData.filter((day) => !day.isFuture)
-    );
-  }, [weekData]);
 
   // Weekly stats
   const weeklyStats = useMemo(() => {
@@ -172,37 +164,7 @@ export default function AnalyticsScreen() {
     >
       <View style={styles.header}>
         <Text style={styles.title}>{t("Analiz")}</Text>
-        <Text style={styles.scoreNote}>{t('Grafikler kaydedilen sıvı miktarını gösterir; gerçek hidrasyon durumunu ölçmez.')}</Text>
-        {history.some((record) => record.intakeVersion !== 1) && <Text style={styles.scoreNote}>{t('Önceki sürümden gelen günler yalnızca sade suyu içerir; geçmiş hedefler ve seriler korunur.')}</Text>}
-      </View>
-
-      {/* Consistency Score Card */}
-      <View style={styles.scoreCard}>
-        <Text style={styles.scoreLabel}>{t("DÜZEN SKORU")}</Text>
-        <View style={styles.scoreRow}>
-          <Text style={styles.scoreValue}>{consistencyScore}</Text>
-          <Text style={styles.scoreMax}>/ 100</Text>
-        </View>
-        <Text style={styles.scoreNote}>
-          {consistencyScore >= 80
-            ? t("Hedef kayıtlarınız oldukça düzenli.")
-            : consistencyScore >= 50
-            ? t("Güzel ilerleme. Biraz daha düzenlilik fark yaratacaktır.")
-            : t("Birlikte daha iyi bir uyum yakalayabiliriz.")}
-        </Text>
-
-        {/* Score bar */}
-        <View style={styles.scoreBar}>
-          <View
-            style={[
-              styles.scoreBarFill,
-              { width: `${consistencyScore}%` },
-              consistencyScore >= 80 && { backgroundColor: colors.success },
-              consistencyScore >= 50 && consistencyScore < 80 && { backgroundColor: colors.warning },
-              consistencyScore < 50 && { backgroundColor: colors.error },
-            ]}
-          />
-        </View>
+        <Text style={styles.scoreNote}>{t('Gün gün su tüketiminiz.')}</Text>
       </View>
 
       {/* Weekly Chart */}
@@ -218,13 +180,13 @@ export default function AnalyticsScreen() {
         <View style={styles.chart} {...panResponder.panHandlers}>
           <View style={styles.barsArea}>
             {/* Universal Goal Line */}
-            <View style={styles.universalGoalLine} />
+
             
             {weekData.map((day, i) => {
               const barHeight = day.isFuture
                 ? 0
                 : Math.min(
-                    Math.max(planProgress(day.consumed, day.goal) / 100 * BAR_MAX_HEIGHT, 4),
+                    Math.max(day.consumed / Math.max(...weekData.map(item => item.consumed), 1) * BAR_MAX_HEIGHT, 4),
                     BAR_MAX_HEIGHT
                   );
               const hitGoal = day.goal > 0 && day.consumed >= day.goal;
@@ -292,20 +254,6 @@ export default function AnalyticsScreen() {
         </View>
       </View>
 
-      {/* Tips */}
-      <View style={styles.tipCard}>
-        <View style={styles.tipHeader}>
-          <Lightbulb size={32} color={colors.secondary} weight="fill" />
-          <Text style={styles.tipTitle}>{t("Öneri")}</Text>
-        </View>
-        <Text style={styles.tipText}>
-          {weeklyStats.avg >= dailyGoal
-            ? t("Kayıtlı hedefinize ulaştınız. Daha fazla içmek için kendinizi zorlamayın; kişisel ihtiyaçlar değişebilir.")
-            : t("İçeceklerinizi gün içine yayın. Eksik kayıtlar gerçek sıvı açığı anlamına gelmez.")}
-        </Text>
-      </View>
-
-      <Text selectable style={styles.scoreNote}>{t('Plan yüzdesi ve seri yalnızca kayıtları gösterir; sağlıklı içecek seçimi veya gerçek hidrasyon göstergesi değildir.')}</Text>
     </ScrollView>
   );
 }
