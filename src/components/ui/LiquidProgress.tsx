@@ -9,6 +9,8 @@ import Animated, {
   withSpring,
   Easing,
   interpolate,
+  useReducedMotion,
+  cancelAnimation,
 } from 'react-native-reanimated';
 
 const AnimatedG = Animated.createAnimatedComponent(G);
@@ -17,26 +19,31 @@ interface LiquidProgressProps {
   size: number;
   progress: number; // 0 to 1
   colors?: [string, string];
+  waveHeight?: number;
 }
 
 export const LiquidProgress: React.FC<LiquidProgressProps> = ({ 
   size, 
   progress, 
-  colors = ['#60A5FA', '#3B82F6'] 
+  colors = ['#60A5FA', '#3B82F6'],
+  waveHeight = 0.05,
 }) => {
   const r = size / 2;
   
   const waveAnim = useSharedValue(0);
   const fillAnim = useSharedValue(0);
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reducedMotion) { cancelAnimation(waveAnim); waveAnim.value = 0; return; }
     // Loop from 0 to 1 over 2.5 seconds linearly
     waveAnim.value = withRepeat(
       withTiming(1, { duration: 2500, easing: Easing.linear }),
       -1,
       false
     );
-  }, [waveAnim]);
+    return () => cancelAnimation(waveAnim);
+  }, [waveAnim, reducedMotion]);
 
   useEffect(() => {
     // Spring to the new progress value
@@ -47,7 +54,7 @@ export const LiquidProgress: React.FC<LiquidProgressProps> = ({
   }, [fillAnim, progress]);
 
   const waveLength = size;
-  const amplitude = size * 0.05; // Wave height is 5% of size
+  const amplitude = size * waveHeight;
   
   // Create a continuous wave using Quadratic Beziers (Q and T)
   // We need 2 full waves to loop seamlessly when we translate by 1 waveLength

@@ -99,6 +99,7 @@ export async function syncLocationObservation(args: {
     temperature: forecast.current.temperature,
     humidity: forecast.current.humidity,
     apparentTemperature: forecast.current.apparentTemperature,
+    attribution: forecast.attribution,
   });
 
   return {

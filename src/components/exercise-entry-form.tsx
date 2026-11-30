@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, TextInput, ScrollView } from 'react-native';
 import { useTranslation, getLocale } from '../i18n';
 import { useAppStore } from '../store/useAppStore';
@@ -12,9 +12,12 @@ import { ExerciseGoalOption } from './exercise-goal-option';
 import { colors } from '../design-system/theme/colors';
 import { entryStyles as styles } from './entry-styles';
 import { useDurableSave } from './use-durable-save';
+import { useUnits } from './use-units';
+import { metricDistance, displayDistance, KM_PER_MILE } from '../core/units';
 const formatPace = (seconds: number, unit: string) => Math.floor(seconds / 60) + ':' + String(Math.round(seconds % 60)).padStart(2, '0') + ' ' + unit;
 export function ExerciseEntryForm({ onSaved }: { onSaved: () => void }) {
  const { t } = useTranslation();
+ const units = useUnits();
  const durable = useDurableSave(onSaved);
  const { addExercise, userProfile, baseGoal, todayExerciseLogs, weatherTemp, weatherHumidity, weatherApparentTemp, weatherUpdatedAt, locationMode } = useAppStore();
  const [selectedExercise, setSelectedExercise] = useState<ExercisePreset | null>(null);
@@ -24,7 +27,16 @@ export function ExerciseEntryForm({ onSaved }: { onSaved: () => void }) {
  const [addToGoal, setAddToGoal] = useState(false);
  const durationPresets = [15, 30, 45, 60, 90, 120];
  const intensityOptions: ExerciseIntensity[] = ['light', 'moderate', 'vigorous', 'very_vigorous'];
- const parsedExerciseDistance = exerciseDistance.trim() ? Number(exerciseDistance.replace(',', '.')) : null;
+ const previousBody = useRef(units.body);
+ useEffect(() => {
+  if (previousBody.current === units.body) return;
+  if (selectedExercise && exerciseDistance.trim() && /^\d+(?:[.,]\d{1,2})?$/.test(exerciseDistance.trim())) {
+   const canonical = metricDistance(Number(exerciseDistance.replace(',', '.')), selectedExercise.distanceUnit ?? 'km', previousBody.current === 'imperial');
+   setExerciseDistance(String(Math.round(displayDistance(canonical, selectedExercise.distanceUnit ?? 'km', units.body === 'imperial') * 100) / 100));
+  }
+  previousBody.current = units.body;
+ }, [units.body, selectedExercise, exerciseDistance]);
+ const parsedExerciseDistance = exerciseDistance.trim() ? metricDistance(Number(exerciseDistance.replace(',', '.')), selectedExercise?.distanceUnit ?? 'km', units.body === 'imperial') : null;
  const exerciseDistanceError = selectedExercise && parsedExerciseDistance !== null
  ? !/^\d+(?:[.,]\d{1,2})?$/.test(exerciseDistance.trim()) ? 'Geçerli bir mesafe girin.'
  : getExerciseDistanceError({ exerciseId: selectedExercise.id, durationMinutes: exerciseDuration, distance: parsedExerciseDistance, distanceUnit: selectedExercise.distanceUnit }) : null;
@@ -136,7 +148,7 @@ export function ExerciseEntryForm({ onSaved }: { onSaved: () => void }) {
                                   accessibilityLabel={t("{0} mesafesi", { 0: t(selectedExercise.name) })}
                                 />
                                 <Text style={styles.exerciseDistanceUnit}>
-                                  {selectedExercise.distanceUnit}
+                                  {units.body === 'imperial' ? selectedExercise.distanceUnit === 'm' ? 'yd' : 'mi' : selectedExercise.distanceUnit}
                                 </Text>
                               </View>
                               {exerciseDistanceError && (
@@ -186,10 +198,10 @@ export function ExerciseEntryForm({ onSaved }: { onSaved: () => void }) {
                               {selectedExercise.emoji} {t(selectedExercise.name)} — {exerciseDuration} {t("dk")}</Text>
                             {exerciseEstimate.averageSpeedKmh !== null && (
                               <Text selectable style={styles.exercisePreviewMeta}>
-                                {exerciseEstimate.averageSpeedKmh.toLocaleString(getLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} {t("km/sa")}{selectedExercise.id === 'swimming' && exerciseEstimate.paceSecondsPer100m
-                                  ? ` • ${formatPace(exerciseEstimate.paceSecondsPer100m, '/100 m')}`
+                                {(units.body === 'imperial' ? exerciseEstimate.averageSpeedKmh / KM_PER_MILE : exerciseEstimate.averageSpeedKmh).toLocaleString(getLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} {units.body === 'imperial' ? 'mph' : t("km/sa")}{selectedExercise.id === 'swimming' && exerciseEstimate.paceSecondsPer100m
+                                  ? ` • ${formatPace(exerciseEstimate.paceSecondsPer100m * (units.body === 'imperial' ? 0.9144 : 1), units.body === 'imperial' ? '/100 yd' : '/100 m')}`
                                   : exerciseEstimate.paceSecondsPerKm
-                                    ? ` • ${formatPace(exerciseEstimate.paceSecondsPerKm, t("dk/km"))}`
+                                    ? ` • ${formatPace(exerciseEstimate.paceSecondsPerKm * (units.body === 'imperial' ? KM_PER_MILE : 1), units.body === 'imperial' ? t('dk/mi') : t("dk/km"))}`
                                     : ''}
                               </Text>
                             )}
@@ -201,7 +213,7 @@ export function ExerciseEntryForm({ onSaved }: { onSaved: () => void }) {
                             </Text>
                             {(weather === 'hot' || weather === 'hot-humid') && <WeatherAttribution />}
                             {suggestedAddition > 0 && <>
-                              <ExerciseGoalOption label={t('Hedefime +{0} ml ekle', { 0: suggestedAddition })}
+                              <ExerciseGoalOption label={t('Hedefime +{0} ekle', { 0: units.waterText(suggestedAddition) })}
                                 value={addToGoal} onValueChange={setAddToGoal} disabled={durable.locked} />
                               <Text style={styles.exercisePreviewMeta}>{t('Tahminidir; sıvı kısıtlamanız varsa eklemeyin.')}</Text>
                             </>}

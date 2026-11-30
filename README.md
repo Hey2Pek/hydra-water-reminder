@@ -7,8 +7,8 @@
 A bilingual (English / Turkish) water-intake tracker with smart reminders, built with React Native and Expo.
 
 [![App Store](https://img.shields.io/badge/App_Store-Download-0D96F6?logo=apple&logoColor=white)](https://apps.apple.com/tr/app/hydra/id6776209975)
-![Expo](https://img.shields.io/badge/Expo_SDK_56-000020?logo=expo&logoColor=white)
-![React Native](https://img.shields.io/badge/React_Native_0.85-20232A?logo=react&logoColor=61DAFB)
+![Expo](https://img.shields.io/badge/Expo_SDK_57-000020?logo=expo&logoColor=white)
+![React Native](https://img.shields.io/badge/React_Native_0.86-20232A?logo=react&logoColor=61DAFB)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 
 </div>
@@ -20,7 +20,9 @@ A bilingual (English / Turkish) water-intake tracker with smart reminders, built
 - **Smart reminders:** local notifications planned around the day's intake and goal; they stop once the goal is reached and never pile missed amounts into the last hours.
 - **Exercise logging:** optional, user-confirmed goal increase after workouts.
 - **Weather awareness:** optional location for current weather and hot-weather tips (Open-Meteo); no background tracking.
-- **Streaks and analytics:** weekly progress and 3, 7, 14 and 30-day streak badges.
+- **Streaks and badges:** weekly progress, streak tracking and collectible water badges.
+- **Units and schedules:** metric or imperial units, and separate weekend reminder schedules.
+- **Widgets:** iOS home-screen widgets kept in sync with the app.
 - **Privacy first:** no account and no backend; all data stays on the device.
 - **Native look:** Liquid Glass surfaces on supported iOS devices, with readable fallbacks elsewhere.
 
@@ -28,7 +30,7 @@ A bilingual (English / Turkish) water-intake tracker with smart reminders, built
 
 | Area | Tools |
 | --- | --- |
-| App | Expo SDK 56, React Native 0.85, React 19, Expo Router |
+| App | Expo SDK 57, React Native 0.86, React 19, Expo Router |
 | State and storage | Zustand, AsyncStorage (versioned migrations) |
 | Platform | Expo Notifications, Expo Location, Expo UI, home-screen widgets |
 | Data | Open-Meteo weather API |

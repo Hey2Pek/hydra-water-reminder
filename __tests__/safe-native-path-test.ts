@@ -1,6 +1,11 @@
 import { redirectSystemPath } from '../src/app/+native-intent';
+test.each([true, false])('widget links open the normal app behind the entry sheet (initial=%s)', initial => {
+  for (const path of ['hydraapp:///add-water', '/add-water', 'hydraapp://add-water', 'hydraapp:///?openWaterEntry=1']) {
+    expect(redirectSystemPath({ path, initial })).toBe('/(tabs)?openWaterEntry=1');
+  }
+});
 test.each([true,false])('preserves valid native paths and Unicode encoding (initial=%s)',initial=>{
-  for(const path of ['/', '/settings', 'hydra://add-water', 'exp://127.0.0.1:8081/--/settings', '/settings?name=%C4%B0stanbul&x=a%26b']){
+  for(const path of ['/', '/settings', 'exp://127.0.0.1:8081/--/settings', '/settings?name=%C4%B0stanbul&x=a%26b']){
     expect(redirectSystemPath({path,initial})).toBe(path);
   }
 });

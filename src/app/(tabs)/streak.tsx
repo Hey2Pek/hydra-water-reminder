@@ -1,8 +1,8 @@
 import { useTranslation } from "../../i18n";
-import React, { useMemo, useEffect, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView,
-  Animated, PanResponder,
+  PanResponder,
 } from 'react-native';
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
@@ -10,7 +10,12 @@ import { spacing } from '../../design-system/theme/spacing';
 import { waterProgress as planProgress, recordedWaterMl } from '../../core/water-plan';
 import { useGlassScrollPadding } from '../../components/ui/liquid-glass';
 import { useAppStore, getLogicalDate } from '../../store/useAppStore';
+import { earliestWeekOffset, localHistoryDate, trackingStartDate } from '../../core/water-history';
 import { Medal, Trophy, ChartPieSlice } from 'phosphor-react-native';
+import { StreakFlame } from '../../components/streak-flame';
+import { WaterBadges, WaterBadgeDetails } from '../../components/water-badges';
+import { waterBadgeAchievements, type WaterBadgeId } from '../../core/water-badges';
+import { WaterCollection } from '../../components/water-collection';
 
 // ─── Day names ───────────────────────────────────────────────
 const DAY_NAMES_SHORT = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
@@ -20,63 +25,17 @@ export default function StreakScreen() {
   const { t } = useTranslation();
   const {
     currentStreak, longestStreak, todayGoalMet,
-    history, consumed, dailyGoal,
+    history, consumed, dailyGoal, lastResetDate, trackingStartedDate,
   } = useAppStore();
 
-  // Fire pulse animation
-  const [pulseAnim] = useState(() => new Animated.Value(1));
-  useEffect(() => {
-    if (currentStreak > 0) {
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulseAnim, {
-            toValue: 1.12,
-            duration: 1200,
-            useNativeDriver: true,
-          }),
-          Animated.timing(pulseAnim, {
-            toValue: 1,
-            duration: 1200,
-            useNativeDriver: true,
-          }),
-        ])
-      ).start();
-    } else {
-      pulseAnim.setValue(1);
-    }
-  }, [currentStreak, pulseAnim]);
-
-
   const [weekOffset, setWeekOffset] = useState(0);
-
-  const minWeekOffset = useMemo(() => {
-    if (history.length === 0) return 0;
-    let minTimestamp = Number.POSITIVE_INFINITY;
-    for (const record of history) {
-      const recordDate = new Date(record.date);
-      if (recordDate.getTime() < minTimestamp) {
-        minTimestamp = recordDate.getTime();
-      }
-    }
-    
-    const baseDate = new Date(getLogicalDate() + 'T12:00:00');
-    const dayOfWeek = baseDate.getDay();
-    const distFromMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-    const currentMonday = new Date(baseDate);
-    currentMonday.setDate(baseDate.getDate() - distFromMonday);
-    currentMonday.setHours(0,0,0,0);
-    
-    const earliestDate = new Date(minTimestamp);
-    let eDay = earliestDate.getDay();
-    let eDist = eDay === 0 ? 6 : eDay - 1;
-    earliestDate.setDate(earliestDate.getDate() - eDist);
-    earliestDate.setHours(0,0,0,0);
-    
-    const diffTime = currentMonday.getTime() - earliestDate.getTime();
-    if (diffTime <= 0) return 0;
-    
-    return -Math.round(diffTime / (7 * 24 * 60 * 60 * 1000));
-  }, [history]);
+  const [selectedBadge, setSelectedBadge] = useState<WaterBadgeId | null>(null);
+  const badges = useMemo(() => waterBadgeAchievements({
+    history, consumed, dailyGoal, currentDate: lastResetDate, currentStreak, longestStreak,
+  }), [history, consumed, dailyGoal, lastResetDate, currentStreak, longestStreak]);
+  const todayDate = getLogicalDate();
+  const firstDate = trackingStartDate(history, lastResetDate, trackingStartedDate);
+  const minWeekOffset = earliestWeekOffset(todayDate, firstDate);
 
   // Current Week Data (Mon - Sun)
   const last7Days = useMemo(() => {
@@ -87,7 +46,7 @@ export default function StreakScreen() {
     }[] = [];
 
     // Logical date: saat 04:00'a kadar önceki gün sayılır
-    const todayStr = getLogicalDate();
+    const todayStr = todayDate;
     
     // Find Monday of this week
     const baseDate = new Date(todayStr + 'T12:00:00'); // UTC sorunlarını önlemek için 12:00
@@ -110,7 +69,7 @@ export default function StreakScreen() {
           date: dateStr,
           met: todayGoalMet ? true : null,
         });
-      } else if (isFuture) {
+      } else if (isFuture || dateStr < firstDate) {
         days.push({
           dayName: DAY_NAMES_SHORT[i],
           date: dateStr,
@@ -128,12 +87,12 @@ export default function StreakScreen() {
     }
 
     return days;
-  }, [history, todayGoalMet, weekOffset]);
+  }, [history, todayGoalMet, weekOffset, todayDate, firstDate]);
 
   const weekDateRange = useMemo(() => {
     if (last7Days.length === 0) return '';
-    const monday = new Date(last7Days[0].date);
-    const sunday = new Date(last7Days[6].date);
+    const monday = localHistoryDate(last7Days[0].date);
+    const sunday = localHistoryDate(last7Days[6].date);
     
     const months = [t("Oca"), t("Şub"), t("Mar"), t("Nis"), t("May"), t("Haz"), t("Tem"), t("Ağu"), t("Eyl"), t("Eki"), t("Kas"), t("Ara")];
     
@@ -185,11 +144,9 @@ export default function StreakScreen() {
 
         {/* Hero: Big streak number with fire */}
         <View style={styles.heroSection}>
-          <Animated.View style={[styles.fireContainer, { transform: [{ scale: pulseAnim }] }]}>
-            <Text style={styles.fireEmoji}>
-              {currentStreak > 0 ? '🔥' : '❄️'}
-            </Text>
-          </Animated.View>
+          <View style={styles.fireContainer}>
+            <StreakFlame streak={currentStreak} />
+          </View>
           <Text style={styles.streakNumber}>{currentStreak}</Text>
           <Text style={styles.streakLabel}>
             {t('günlük seri')}
@@ -255,10 +212,13 @@ export default function StreakScreen() {
           </View>
         </View>
 
-        {/* Motivation Card */}
+        <WaterBadges badges={badges} onSelect={setSelectedBadge} />
+        <WaterCollection />
+
         {/* Bottom spacer */}
         <View style={{ height: 40 }} />
       </ScrollView>
+      <WaterBadgeDetails badge={badges.find((badge) => badge.id === selectedBadge)} onDismiss={() => setSelectedBadge(null)} />
     </View>
   );
 }
@@ -302,9 +262,6 @@ const styles = StyleSheet.create({
   },
   fireContainer: {
     marginBottom: spacing.md,
-  },
-  fireEmoji: {
-    fontSize: 72,
   },
   streakNumber: {
     fontFamily: typography.family.heading,

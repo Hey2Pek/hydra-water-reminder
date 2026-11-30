@@ -1,6 +1,9 @@
 import { StatusBar } from 'expo-status-bar';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { QuickAddBridge } from '../components/quick-add-bridge';
+import { WidgetSyncBridge } from '../components/widget-sync-bridge';
+import { WaterCollectionBridge } from '../components/water-collection-bridge';
+import { WaterSavedFeedback } from '../components/water-saved-feedback';
 import { useAppStore } from '../store/useAppStore';
 import { colors } from '../design-system/theme/colors';
 import { LiquidGlassProvider, useLiquidGlass } from '../components/ui/liquid-glass';
@@ -14,6 +17,8 @@ import { disableBackgroundLocationTracking } from '../core/location/locationTask
 import { useLanguage, useLanguageStore, useDeviceLanguageSync, t } from '../i18n';
 
 const WEATHER_REFRESH_INTERVAL = 60 * 60 * 1000;
+// A cold deep link must keep the normal tab UI behind every entry sheet.
+export const unstable_settings = { anchor: '(tabs)' };
 
 export default function RootLayout() {
   return <LiquidGlassProvider><StatusBar style="dark" /><RootNavigator /></LiquidGlassProvider>;
@@ -31,6 +36,7 @@ function RootNavigator() {
   const languageHydrated = useLanguageStore((state) => state.hydrated);
   useDeviceLanguageSync();
   const hasHydrated = useAppStore((state) => state.hasHydrated);
+  useEffect(() => { if (hasHydrated) useAppStore.getState().refreshRegionalSettings(); }, [hasHydrated]);
   const isOnboarded = useAppStore((state) => state.isOnboarded);
   const checkAndResetDay = useAppStore((state) => state.checkAndResetDay);
   const locationMode = useAppStore((state) => state.locationMode);
@@ -38,6 +44,11 @@ function RootNavigator() {
   const notificationsEnabled = useAppStore((state) => state.notificationsEnabled);
   const notificationFrequency = useAppStore((state) => state.notificationFrequency);
   const customNotificationInterval = useAppStore((state) => state.customNotificationInterval);
+  const weekendReminderSchedule = useAppStore((state) => state.weekendReminderSchedule);
+  const unitPreferences = useAppStore((state) => state.unitPreferences);
+  const regionalSettings = useAppStore((state) => state.regionalSettings);
+  const reminderSnoozedUntil = useAppStore((state) => state.reminderSnoozedUntil);
+  const waterDataEpoch = useAppStore((state) => state.waterDataEpoch);
   const focusModeEnabled = useAppStore((state) => state.focusModeEnabled);
   const wakeUpTime = useAppStore((state) => state.userProfile.wakeUpTime);
   const bedTime = useAppStore((state) => state.userProfile.bedTime);
@@ -99,6 +110,10 @@ function RootNavigator() {
     language,
     languageHydrated,
     customNotificationInterval,
+    weekendReminderSchedule,
+    unitPreferences, regionalSettings,
+    reminderSnoozedUntil,
+    waterDataEpoch,
     focusModeEnabled,
     hasHydrated,
     isOnboarded,
@@ -117,6 +132,7 @@ function RootNavigator() {
       ) {
         console.log('[RootLayout] App came to foreground — checking day reset.');
         checkAndResetDay();
+        useAppStore.getState().refreshRegionalSettings();
         if (useAppStore.getState().hasHydrated) NotificationManager.scheduleDailyReminders();
         if (!weatherUpdatedAt || Date.now() - weatherUpdatedAt >= WEATHER_REFRESH_INTERVAL) {
           refreshHydrationContext();
@@ -156,6 +172,8 @@ function RootNavigator() {
     <View style={{ flex: 1 }}>
     <StorageStatus blocking={false} retryReads={retryReads} />
     <QuickAddBridge />
+      <WaterCollectionBridge />
+    <WidgetSyncBridge />
     <Stack
       screenOptions={{
         headerShown: false,
@@ -167,19 +185,26 @@ function RootNavigator() {
       <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />
       {([
         ['add-water', 'Ekle'], ['water-goal', 'Günlük su hedefi'], ['exercise', 'Egzersiz'], ['reminders', 'Hatırlatma saatleri'],
+        ['weekend-reminders', 'Hafta sonu düzeni'],
       ] as const).map(([name, title]) => <Stack.Screen key={name} name={name} options={{
         presentation: 'formSheet', headerShown: name !== 'add-water', title: t(title), sheetGrabberVisible: true,
         sheetAllowedDetents: name === 'add-water' ? [0.6, 1] : [0.75, 1],
         sheetCornerRadius: 28,
-        contentStyle: { backgroundColor: glass ? 'transparent' : name === 'add-water' || name === 'exercise' ? colors.surface : colors.background },
-        headerTransparent: glass, headerShadowVisible: false,
+        // Entry forms need an explicit light surface: transparent native sheets
+        // can inherit a dark system material despite our light text palette.
+        contentStyle: { backgroundColor: name === 'add-water' || name === 'exercise' ? colors.surface : colors.background },
+        headerStyle: { backgroundColor: name === 'exercise' ? colors.surface : colors.background },
+        headerTintColor: colors.textPrimary,
+        headerTransparent: false, headerShadowVisible: false,
         headerRight: () => <Pressable accessibilityRole="button" onPress={() => router.back()}><Text style={{ color: colors.primary }}>{t('Kapat')}</Text></Pressable>,
       }} />)}
       <Stack.Screen name="engine-info" options={{ headerShown: true, title: t('Hydra hakkında'), headerShadowVisible: false }} />
-      <Stack.Screen name="privacy" options={{ headerShown: true, title: t('Gizlilik politikası'), headerShadowVisible: false }} />
+      <Stack.Screen name="privacy" options={{ headerShown: true, title: t('Gizlilik politikası'), headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="language" options={{ headerShown: true, headerStyle: { backgroundColor: colors.background }, headerTintColor: colors.textPrimary, headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal' }} />
+      <Stack.Screen name="units" options={{ headerShown: true, title: t('Birimler ve saat'), headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="+not-found" />
     </Stack>
+    <WaterSavedFeedback />
     </View>
   );
 }

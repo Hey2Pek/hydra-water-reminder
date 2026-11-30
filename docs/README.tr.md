@@ -10,8 +10,9 @@ Hydra, Türkçe/İngilizce bir **su takip ve hatırlatma uygulamasıdır**. Yaln
 - Egzersiz kaydı kısa öneriler ve uygun yetişkin profillerinde isteğe bağlı bir hedef artışı tahmini sunar. “Hedefime ekle” varsayılan kapalıdır; yalnızca onaylanan miktar bugüne eklenir. Kesin ter kaybı veya zorunlu içme borcu hesaplanmaz. Model: [EXERCISE_WATER_PLAN.md](docs/EXERCISE_WATER_PLAN.md).
 - İsteğe bağlı konum, uygulama kullanılırken hava bilgisi ve sıcak hava uyarısı sağlar. Nem/sıcaklıktan kesin su ihtiyacı türetilmez; arka plan seyahat takibi yoktur.
 - Bildirimler su kayıtları ve seçilen hedefe göre planlanır; hedef tamamlandığında o gün durur. Kaçırılan miktarlar son saatlere sıkıştırılmaz.
+- Bildirimde serbest ml girişi ve 15 dakika erteleme; iOS küçük/orta ana ekran ve kilit ekranı widget'ları eklendi. Hafta sonu ayrı saat/sıklık isteğe bağlıdır. Widget ve bildirim kayıtları yerel App Group günlüğünden tek kez geçmişe aktarılır. [Kurulum ve doğrulama sınırları](docs/WIDGETS_AND_REMINDERS.md).
 - Depolama v3 geçişinde eski içecek kayıtları silinmez. Eski sıvı toplamı ayrı saklanır; ana ekrana yalnızca bilinen su kayıtları sayılır. Seriler ve analizler su-only verilerle değerlendirilir.
-- Mantıksal gün 04:00'te değişir; geçmiş son 30 kayıtlı günü saklar (30 takvim günü değil). Seyrek kullanımda daha eski kayıtlar korunabilir.
+- Mantıksal gün 04:00'te değişir; günlük geçmiş kullanıcı sıfırlayana veya uygulama verileri kaldırılana kadar cihazda saklanır. Önceki sürümlerin silmiş olduğu kayıtlar geri getirilemez.
 - Hedefsiz takipte de nötr su hatırlatmaları açılabilir. En fazla 64 yaklaşan bildirim / 7 günlük kuyruk uygulama kullanıldıkça yenilenir; uzun süre açılmazsa sona erebilir.
 - Kayıt okuma hatasında veriler sıfırlanmaz; yazma hatasında uyarı ve tekrar deneme sunulur.
 - Cihaz dili Türkçeyse Türkçe, değilse İngilizce varsayılır. Ayarlardan bağımsız dil seçilebilir.
@@ -19,7 +20,7 @@ Hydra, Türkçe/İngilizce bir **su takip ve hatırlatma uygulamasıdır**. Yaln
 
 ## Teknoloji ve geliştirme
 
-Expo SDK 56, React Native 0.85, React 19, Expo Router, Zustand, AsyncStorage, Expo Notifications, Open-Meteo ve Expo UI kullanılır. Android/iOS uygulama kimliği mevcut mağaza kaydıyla eşleşen `com.emirhanguler.hydra` olarak korunur.
+Expo SDK 57, React Native 0.86.3, React 19, Expo Router, Zustand, AsyncStorage, Expo Notifications ve Expo UI kullanılır. İsteğe bağlı iOS hava bilgisi yerel Apple WeatherKit, şehir araması Apple MapKit ile sağlanır; başka hava sağlayıcısına geri dönüş yoktur. Apple hesabında gereken hazırlıklar: [WeatherKit kurulumu](docs/APPLE_WEATHERKIT.md). Android/iOS uygulama kimliği mevcut mağaza kaydıyla eşleşen `com.emirhanguler.hydra` olarak korunur.
 
 ```sh
 npm ci
@@ -30,10 +31,13 @@ npm start
 npm run typecheck
 npm run lint
 npm test
+npm run test:security
 npx expo-doctor
 ```
 
 Native modül veya izin değişiklikleri yeni native build gerektirir; yalnızca JavaScript yenilemek yeterli değildir.
+
+Bağımlılık güvenlik yamaları `npm ci` sonrasında otomatik uygulanır ve doğrulanır; yayın kurulumunda `--ignore-scripts` kullanmayın. Desteklenen Node sürümleri ve sürüm bazlı audit uyarılarıyla yerel yamalar arasındaki fark için [güvenlik düzeltmeleri](docs/SECURITY_PATCHES.md) belgesine bakın.
 
 ## Yayınlama
 

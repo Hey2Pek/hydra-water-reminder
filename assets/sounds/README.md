@@ -1,15 +1,22 @@
-# Custom Notification Sounds Directory
+# Hydra water notification sound
 
-Place your premium `water_droplet.wav` or `water_droplet.mp3` sound effect files in this folder.
+`hydra_water_drop.wav` is the exact v3 preview approved by the user on 17 October 2026.
+It is a 1.25-second, mono, 48 kHz, 16-bit PCM WAV (120,044 bytes).
 
-## Integration Guide
+Source: **Water Drops**, CeoxBlackj, published 13 October 2018.
+- Source page: https://opengameart.org/content/water-drops
+- Original file: https://opengameart.org/sites/default/files/water%20drops.mp3
+- Source license: **CC0 1.0** — https://creativecommons.org/publicdomain/zero/1.0/
 
-### Android Standalone Builds
-When compiling a standalone `.apk` or `.aab` bundle, place the clean `.wav` or `.mp3` file inside your native project resources:
-`android/app/src/main/res/raw/water_droplet.wav`
+Edits: excerpt from 4.40–5.65 seconds, mono downmix, DC offset removal,
+level adjustment and short edge fades. No synthesized notes or pitch changes.
+The two rejected procedural previews are not included in the app.
 
-### iOS Standalone Builds
-Add the sound file to your iOS project resources in Xcode so it is bundled directly within the main app package.
+The `expo-notifications` config plugin bundles this WAV into native builds.
+Reminder content refers to its base filename. Sound revision 1 replaces queued
+system-default reminders on upgrade without changing their timing or text.
+Android uses a versioned channel because channel sound cannot be changed in place;
+existing importance, silence and other notification settings are preserved.
 
-### Expo Go Fallback
-Inside the standard **Expo Go** environment, custom notifications fallback gracefully to the user's default system notification sounds to prevent JSI or asset bundle missing errors at runtime.
+The sound respects notification permissions and system silent/Focus settings.
+A new native build is required; sound playback has not been verified on an iPhone.

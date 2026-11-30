@@ -1,21 +1,32 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, TextInput, Keyboard } from 'react-native';
 import { useTranslation } from '../i18n';
 import { useAppStore } from '../store/useAppStore';
-import { parseDrinkAmount } from '../core/fluid-intake';
+import { parseWaterInput, waterMl, waterValue } from '../core/units';
+import { useUnits } from './use-units';
 import { colors } from '../design-system/theme/colors';
 import { entryStyles as styles } from './entry-styles';
 import { useDurableSave } from './use-durable-save';
 export function WaterEntryForm({ onSaved }: { onSaved: () => void }) {
  const { t } = useTranslation();
  const add = useAppStore(s => s.addWater);
+ const feedback = useAppStore(s => s.setWaterSaveFeedback);
+ const units = useUnits();
+ const savedAmount = useRef(0);
  const customCups = useAppStore(s => s.customCups) ?? [];
  const [customAmount, setCustomAmount] = useState('');
- const amount = parseDrinkAmount(customAmount);
- const durable = useDurableSave(() => { Keyboard.dismiss(); onSaved(); });
- const quickAddOptions = [100, 250, 500];
- const handleQuickAdd = (value: number) => durable.save(() => add(value));
- const handleCustomAdd = () => { if (durable.failed || amount !== null) return durable.save(() => add(amount ?? 0)); };
+ const previousUnit = useRef(units.water);
+ useEffect(() => {
+  if (previousUnit.current === units.water) return;
+  const ml = parseWaterInput(customAmount, previousUnit.current);
+  if (ml !== null) setCustomAmount(String(Math.round(waterValue(ml, units.water) * 100) / 100));
+  previousUnit.current = units.water;
+ }, [units.water, customAmount]);
+ const amount = parseWaterInput(customAmount, units.water);
+ const durable = useDurableSave(() => { Keyboard.dismiss(); feedback?.(savedAmount.current); onSaved(); });
+ const quickAddOptions = units.water === 'ml' ? [100, 250, 500] : [4, 8, 16].map(value => waterMl(value, units.water));
+ const handleQuickAdd = (value: number) => { if (!durable.locked) savedAmount.current = value; return durable.save(() => add(value)); };
+ const handleCustomAdd = () => { if (durable.failed || amount !== null) { if (!durable.failed) savedAmount.current = amount!; return durable.save(() => add(amount ?? 0)); } };
  return <View>
                       <Text style={styles.modalTitle}>{t("Su Ekle")}</Text>
 
@@ -30,8 +41,8 @@ export function WaterEntryForm({ onSaved }: { onSaved: () => void }) {
                             onPress={() => handleQuickAdd(amount)}
                             activeOpacity={0.7}
                           >
-                            <Text style={styles.quickAmount}>{amount}</Text>
-                            <Text style={styles.quickUnit}>ml</Text>
+                            <Text style={styles.quickAmount}>{units.waterNumber(amount)}</Text>
+                            <Text style={styles.quickUnit}>{units.waterUnit}</Text>
                           </TouchableOpacity>
                         ))}
                       </View>
@@ -48,7 +59,7 @@ export function WaterEntryForm({ onSaved }: { onSaved: () => void }) {
                               activeOpacity={0.7}
                             >
                               <Text style={styles.customCupName}>{cup.id === 'small' ? t('Küçük Bardak') : cup.id === 'medium' ? t('Bardak') : cup.id === 'large' ? t('Şişe') : cup.name}</Text>
-                              <Text style={styles.customCupAmount}>{cup.amount}ml</Text>
+                              <Text style={styles.customCupAmount}>{units.waterText(cup.amount)}</Text>
                             </TouchableOpacity>
                           ))}
                         </View>
@@ -61,9 +72,9 @@ export function WaterEntryForm({ onSaved }: { onSaved: () => void }) {
                           value={customAmount}
                           onChangeText={setCustomAmount}
                           testID="custom-water-input"
-                          placeholder={t("Özel miktar (ml)")}
+                          placeholder={t('Özel miktar ({0})', { 0: units.waterUnit })}
                           placeholderTextColor={colors.textTertiary}
-                          keyboardType="number-pad"
+                          keyboardType="decimal-pad"
                         />
                         <TouchableOpacity
                           style={[styles.customButton, (!customAmount || amount === null || durable.busy) && styles.customButtonDisabled]}

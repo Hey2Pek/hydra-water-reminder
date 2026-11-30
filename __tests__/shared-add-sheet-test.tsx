@@ -2,12 +2,13 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import AddEntryScreen from '../src/app/add-water';
 import { QuickAddBridge } from '../src/components/quick-add-bridge';
-const mockPush=jest.fn(),mockBack=jest.fn(),mockAdd=jest.fn();
+const mockPush=jest.fn(),mockBack=jest.fn(),mockAdd=jest.fn(),mockReplace=jest.fn();
+let mockParams: {openWaterEntry?: string} = {};
 let mockPathname='/settings',mockNavigationKey:string|undefined='root';
 const mockClear=jest.fn((value:boolean)=>{mockState.showQuickAddModal=value;});
 const mockState={addWater:mockAdd,showQuickAddModal:false,setShowQuickAddModal:mockClear,hasHydrated:true,isOnboarded:true};
 jest.mock('../src/store/useAppStore',()=>({useAppStore:(selector:any)=>selector?selector(mockState):mockState,flushAppStore:jest.fn(async()=>{})}));
-jest.mock('expo-router',()=>({useRouter:()=>({push:mockPush,back:mockBack}),usePathname:()=>mockPathname,useRootNavigationState:()=>({key:mockNavigationKey})}));
+jest.mock('expo-router',()=>({useRouter:()=>({push:mockPush,back:mockBack,replace:mockReplace}),useGlobalSearchParams:()=>mockParams,usePathname:()=>mockPathname,useRootNavigationState:()=>({key:mockNavigationKey})}));
 jest.mock('../src/i18n',()=>({useTranslation:()=>({t:(text:string)=>text})}));
 jest.mock('phosphor-react-native',()=>({Drop:jest.requireActual('react-native').View}));
 jest.mock('@expo/ui/community/segmented-control',()=>({SegmentedControl:jest.requireActual('react-native').View}));
@@ -17,7 +18,21 @@ jest.mock('../src/components/ui/native-controls',()=>{const RN=jest.requireActua
  NativeAction:({label,...props}:any)=><RN.Pressable {...props}><RN.Text>{label}</RN.Text></RN.Pressable>,
  NativeNumberField:({initialValue,onChange,...props}:any)=><RN.TextInput {...props} defaultValue={initialValue} onChangeText={onChange}/>};});
 function render(element:React.ReactElement){let tree:renderer.ReactTestRenderer;act(()=>{tree=renderer.create(element);});return tree!;}
-beforeEach(()=>{jest.clearAllMocks();mockPathname='/settings';mockNavigationKey='root';Object.assign(mockState,{showQuickAddModal:false,hasHydrated:true,isOnboarded:true});});
+beforeEach(()=>{jest.clearAllMocks();mockParams={};mockPathname='/settings';mockNavigationKey='root';Object.assign(mockState,{showQuickAddModal:false,hasHydrated:true,isOnboarded:true});});
+
+it('anchors a widget entry in the normal app before opening the water sheet',()=>{
+ mockParams={openWaterEntry:'1'};const tree=render(<QuickAddBridge/>);
+ expect(mockReplace).toHaveBeenCalledWith('/(tabs)');expect(mockClear).toHaveBeenCalledWith(true);
+ mockParams={};mockPathname='/';act(()=>tree.update(<QuickAddBridge/>));
+ expect(mockPush).toHaveBeenCalledWith('/add-water');expect(mockPush).toHaveBeenCalledTimes(1);act(()=>tree.unmount());
+});
+
+it('waits for the widget home navigation to settle when an add request is already pending',()=>{
+ mockParams={openWaterEntry:'1'};mockState.showQuickAddModal=true;const tree=render(<QuickAddBridge/>);
+ expect(mockPush).not.toHaveBeenCalled();
+ mockParams={};mockPathname='/';act(()=>tree.update(<QuickAddBridge/>));
+ expect(mockPush).toHaveBeenCalledTimes(1);act(()=>tree.unmount());
+});
 test.each(['/','/streak','/analytics','/settings'])('handles legacy open requests globally from %s',(path)=>{
  mockPathname=path;mockState.showQuickAddModal=true;const tree=render(<QuickAddBridge/>);
  expect(mockClear).toHaveBeenCalledWith(false);expect(mockPush).toHaveBeenCalledTimes(1);expect(mockPush).toHaveBeenCalledWith('/add-water');act(()=>tree.unmount());

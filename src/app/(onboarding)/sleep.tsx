@@ -3,7 +3,7 @@ import { useTranslation } from "../../i18n";
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
-  ScrollView, TextInput,
+  ScrollView,
   KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -11,11 +11,16 @@ import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
 import { GlassPrimaryButton } from '../../components/ui/glass-primary-button';
+import { TimePartInput } from '../../components/time-part-input';
+import { ClockTimeInput } from '../../components/clock-time-input';
+import { useUnits } from '../../components/use-units';
+import { formatTimePart } from '../../core/time-input';
 import { useAppStore, NotificationFrequency } from '../../store/useAppStore';
 
 
 export default function SleepScreen() {
   const { t } = useTranslation();
+  const units = useUnits();
   const router = useRouter();
   const updateProfile = useAppStore((s) => s.updateProfile);
   const profile = useAppStore((s) => s.userProfile);
@@ -46,16 +51,8 @@ export default function SleepScreen() {
     { label: t("Özel"), value: 'custom', desc: t("Kendi aralığını seç") },
   ];
 
-  const clampHour = (val: string): string => {
-    const n = parseInt(val, 10);
-    if (isNaN(n)) return '00';
-    return String(Math.min(23, Math.max(0, n))).padStart(2, '0');
-  };
-  const clampMin = (val: string): string => {
-    const n = parseInt(val, 10);
-    if (isNaN(n)) return '00';
-    return String(Math.min(59, Math.max(0, n))).padStart(2, '0');
-  };
+  const clampHour = (val: string) => formatTimePart(val, 'hour');
+  const clampMin = (val: string) => formatTimePart(val, 'minute');
 
   const wakeDisplay = `${clampHour(wakeHour)}:${clampMin(wakeMin)}`;
   const bedDisplay = `${clampHour(bedHour)}:${clampMin(bedMin)}`;
@@ -98,56 +95,12 @@ export default function SleepScreen() {
           <View style={styles.timeInputRow}>
             <View style={styles.timeInputCol}>
               <Text style={styles.timeLabel}>{t("☀️ Uyanma Saati")}</Text>
-              <View style={styles.timeCombo}>
-                <TextInput
-                  style={styles.timeInput}
-                  value={wakeHour}
-                  onChangeText={(t) => setWakeHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                  onBlur={() => setWakeHour(clampHour(wakeHour))}
-                  placeholder="07"
-                  placeholderTextColor={colors.textTertiary}
-                  keyboardType="number-pad"
-                  maxLength={2}
-                />
-                <Text style={styles.timeColon}>:</Text>
-                <TextInput
-                  style={styles.timeInput}
-                  value={wakeMin}
-                  onChangeText={(t) => setWakeMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                  onBlur={() => setWakeMin(clampMin(wakeMin))}
-                  placeholder="00"
-                  placeholderTextColor={colors.textTertiary}
-                  keyboardType="number-pad"
-                  maxLength={2}
-                />
-              </View>
+<ClockTimeInput hour={wakeHour} minute={wakeMin} setHour={setWakeHour} setMinute={setWakeMin} label={t('Uyanma saati')} inputStyle={styles.timeInput} />
             </View>
             <Text style={styles.timeSeparator}>→</Text>
             <View style={styles.timeInputCol}>
               <Text style={styles.timeLabel}>{t("🌙 Yatma Saati")}</Text>
-              <View style={styles.timeCombo}>
-                <TextInput
-                  style={styles.timeInput}
-                  value={bedHour}
-                  onChangeText={(t) => setBedHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                  onBlur={() => setBedHour(clampHour(bedHour))}
-                  placeholder="23"
-                  placeholderTextColor={colors.textTertiary}
-                  keyboardType="number-pad"
-                  maxLength={2}
-                />
-                <Text style={styles.timeColon}>:</Text>
-                <TextInput
-                  style={styles.timeInput}
-                  value={bedMin}
-                  onChangeText={(t) => setBedMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                  onBlur={() => setBedMin(clampMin(bedMin))}
-                  placeholder="00"
-                  placeholderTextColor={colors.textTertiary}
-                  keyboardType="number-pad"
-                  maxLength={2}
-                />
-              </View>
+<ClockTimeInput hour={bedHour} minute={bedMin} setHour={setBedHour} setMinute={setBedMin} label={t('Yatma saati')} inputStyle={styles.timeInput} />
             </View>
           </View>
         </View>
@@ -156,7 +109,7 @@ export default function SleepScreen() {
         <View style={styles.previewCard}>
           <Text style={styles.previewLabel}>{t("AKTİF SAAT ARALIĞINIZ")}</Text>
           <Text style={styles.previewValue}>
-            {wakeDisplay} → {bedDisplay}
+            {units.clockText(wakeDisplay)} → {units.clockText(bedDisplay)}
           </Text>
           <Text style={styles.previewNote}>
             {t("Su hatırlatıcıları yalnızca bu saat aralığında gönderilecektir.")}</Text>
@@ -193,26 +146,24 @@ export default function SleepScreen() {
             <View style={styles.customFreqRow}>
               <Text style={styles.customFreqLabel}>{t("Hatırlatılma aralığı:")}</Text>
               <View style={styles.timeCombo}>
-                <TextInput
+                <TimePartInput
                   style={styles.timeInput}
                   value={customHour}
-                  onChangeText={(t) => setCustomHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                  onBlur={() => setCustomHour(clampHour(customHour))}
+                  part="hour"
+                  onChangeValue={setCustomHour}
+                  accessibilityLabel={t('Hatırlatma aralığı') + ' · ' + t('Saat')}
                   placeholder="01"
                   placeholderTextColor={colors.textTertiary}
-                  keyboardType="number-pad"
-                  maxLength={2}
                 />
                 <Text style={styles.timeColon}>:</Text>
-                <TextInput
+                <TimePartInput
                   style={styles.timeInput}
                   value={customMin}
-                  onChangeText={(t) => setCustomMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                  onBlur={() => setCustomMin(clampMin(customMin))}
+                  part="minute"
+                  onChangeValue={setCustomMin}
+                  accessibilityLabel={t('Hatırlatma aralığı') + ' · ' + t('Dakika')}
                   placeholder="30"
                   placeholderTextColor={colors.textTertiary}
-                  keyboardType="number-pad"
-                  maxLength={2}
                 />
               </View>
             </View>

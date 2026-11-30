@@ -2,7 +2,7 @@
   "expo": {
     "name": "Hydra",
     "slug": "hydra-app",
-    "version": "1.1.1",
+    "version": "1.1.2",
     "orientation": "portrait",
     "icon": "./assets/branding/hydra-icon.png",
     "locales": {
@@ -10,10 +10,14 @@
       "tr": "./locales/tr.json"
     },
     "scheme": "hydraapp",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
-      "icon": "./assets/branding/hydra-icon.png",
       "bundleIdentifier": "com.emirhanguler.hydra",
+      "appleTeamId": "3RRH5US4QS",
+      "entitlements": {
+        "com.apple.developer.weatherkit": true,
+        "com.apple.security.application-groups": ["group.com.emirhanguler.hydra"]
+      },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "CFBundleDevelopmentRegion": "en"
@@ -32,6 +36,7 @@
       "favicon": "./assets/branding/hydra-icon.png"
     },
     "plugins": [
+      "@bacons/apple-targets",
       "expo-router",
       [
         "expo-splash-screen",
@@ -45,7 +50,7 @@
       [
         "expo-notifications",
         {
-          "sounds": []
+          "sounds": ["./assets/sounds/hydra_water_drop.wav"]
         }
       ],
       "expo-image",

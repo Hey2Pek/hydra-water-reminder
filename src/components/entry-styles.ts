@@ -124,6 +124,7 @@ export const entryStyles = StyleSheet.create({
   exerciseGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    justifyContent: 'center',
     gap: spacing.sm,
     marginBottom: spacing.md,
   },

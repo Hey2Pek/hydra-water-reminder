@@ -13,6 +13,7 @@ export default function EngineInfoScreen() {
     ['Hava bilgisi', 'Konum isteğe bağlıdır ve yalnızca ön planda hava bilgisi için kullanılır. Sıcaklık ve nem kişisel ter kaybını ölçmez; hedefi otomatik artırmaz. Arka plan seyahat takibi yoktur.'],
     ['Kayıtlar ve hatırlatmalar', 'Yalnızca kaydettiğiniz su hedefe sayılır. Hatırlatmalar hedef dolunca o gün durur. Eksik kayıt gerçek sıvı açığı değildir; gün sonunda eksikleri bir kerede tamamlamayın.'],
     ['Bildirim planı', 'Hedefsiz takipte de hatırlatma alabilirsiniz. Plan uygulamayı kullandığınızda yenilenir; uzun süre açmazsanız bildirimler sona erebilir.'],
+    ['Günlük su planı', 'Kalan hedef, seçtiğiniz bildirim sıklığına göre gelecekteki plan saatlerine dağıtılır; su ekleyip sildiğinizde güncellenir. Mevcut hatırlatma saatleri yatmadan bir saat önce biter. Büyük miktarları kısa süreye yığmamak için porsiyon başına ve saatlik dağıtımda 500 ml ürün sınırı kullanılır; bu tıbbi bir güvenli içme sınırı değildir. Bu nedenle çok geç saatlerde kalan hedefin tamamı dağıtılmayabilir. Planı tamamlamak için kendinizi zorlamayın.'],
   ];
   return <ScrollView style={{ backgroundColor: colors.background }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xlPlus, gap: spacing.lg }}>
     {sections.map(([title,body]) => <View key={title} style={{ gap: spacing.sm }}>

@@ -9,7 +9,8 @@ import { typography } from '../design-system/theme/typography';
 export default function PrivacyScreen() {
   const { t, language } = useTranslation();
   const policy = privacyPolicy[language];
-  const links = [[t('Web gizlilik politikası'), policy.url], ['Open-Meteo', 'https://open-meteo.com/en/terms'],
+  const links = [[t('Web gizlilik politikası'), policy.url], ['Apple Weather', 'https://www.apple.com/legal/privacy/data/en/weather/'],
+    ['Apple Maps', 'https://www.apple.com/legal/privacy/data/en/apple-maps/'],
     ['Apple', 'https://www.apple.com/legal/privacy/'], ['Google', 'https://policies.google.com/privacy'],
     ['emrhngler@gmail.com', 'mailto:emrhngler@gmail.com']];
   return <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}>

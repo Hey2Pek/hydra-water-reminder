@@ -11,8 +11,12 @@ export default function AddEntryScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const [mode, setMode] = useState(0);
-  return <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled"
-    contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xlPlus, gap: spacing.lg }}>
+  const close = () => {
+    if (router.canGoBack && !router.canGoBack()) router.replace('/(tabs)');
+    else router.back();
+  };
+  return <ScrollView style={{ flex: 1, backgroundColor: colors.surface }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled"
+    contentContainerStyle={{ flexGrow: 1, backgroundColor: colors.surface, padding: spacing.lg, paddingBottom: spacing.xlPlus, gap: spacing.lg }}>
     <View testID="entry-type" style={{ flexDirection: 'row', backgroundColor: colors.background, borderRadius: 14, padding: 4 }}>
       {[t('Su'), '🏃 ' + t('Egzersiz')].map((label, index) => <TouchableOpacity key={index}
         testID={'entry-type-' + index} accessibilityRole="tab" accessibilityState={{ selected: mode === index }}
@@ -23,10 +27,10 @@ export default function AddEntryScreen() {
       </TouchableOpacity>)}
     </View>
     <View testID="water-entry-panel" style={{ display: mode === 0 ? 'flex' : 'none' }}>
-      <WaterEntryForm onSaved={() => router.back()} />
+      <WaterEntryForm onSaved={close} />
     </View>
     <View testID="exercise-entry-panel" style={{ display: mode === 1 ? 'flex' : 'none' }}>
-      <ExerciseEntryForm onSaved={() => router.back()} />
+      <ExerciseEntryForm onSaved={close} />
     </View>
   </ScrollView>;
 }

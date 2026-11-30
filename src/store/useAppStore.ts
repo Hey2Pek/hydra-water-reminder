@@ -1,7 +1,10 @@
 import { create } from 'zustand';
+import { defaultUnitPreferences, normalizeUnitPreferences, type UnitPreferences, type RegionalSettings } from '../core/units';
+import { readDeviceRegion } from '../core/device-region';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { zustandStorage, storageHealth } from '../db/storage';
 import { getLogicalDate } from '../core/logical-date';
+import { trackingStartDate } from '../core/water-history';
 import { isValidDrinkAmount } from '../core/fluid-intake';
 import { DEFAULT_WATER_GOAL_ML, isValidWaterGoal, recordedWaterMl, waterGoalForUpgrade } from '../core/water-plan';
 import type { LifeStage } from '../core/fluid-plan';
@@ -9,6 +12,11 @@ import { estimatePersonalWaterGoal } from '../core/personal-water-goal';
 import { calculateExerciseHydration, getExerciseDistanceError } from '../core/ai/exercise-hydration-engine';
 import { canEstimateExerciseWater, estimateExerciseGoalAddition, exerciseGoalAddition, EXERCISE_WATER_PLAN_VERSION } from '../core/exercise-water-plan';
 import type { WeatherExposurePlan } from '../core/ai/weatherExposureEngine';
+import { isWeatherAttribution, type AppleWeatherAttribution } from '../core/weather/attribution';
+import { isValidWeekendSchedule, type WeekendReminderSchedule } from '../core/notifications/reminder-plan';
+import { isExternalWaterEntry, newWaterDataEpoch, type ExternalWaterEntry } from '../core/external-water-entry';
+import { emptyWaterCollection, normalizeWaterCollection, reconcileWaterCollection, type WaterCollection } from '../core/water-collection';
+import { isWaterAppearanceId, waterAppearances, type WaterAppearanceId } from '../design-system/theme/water-appearances';
 import type {
   ExerciseCalculationBreakdown,
   ExerciseDistanceUnit,
@@ -58,6 +66,7 @@ export interface LocationWeatherUpdate {
   temperature: number;
   humidity: number;
   apparentTemperature: number;
+  attribution?: AppleWeatherAttribution;
   plan?: WeatherExposurePlan;
 }
 
@@ -79,6 +88,7 @@ export interface UserProfile {
 }
 
 export interface WaterLog {
+  source?: 'widget' | 'notification';
   id: string;
   amount: number;               // ml
   timestamp: number;            // Date.now()
@@ -143,6 +153,15 @@ export interface DailyRecord {
 // ─── State Interface ────────────────────────────────────────
 interface AppState {
   hasHydrated: boolean;
+  unitPreferences: UnitPreferences;
+  regionalSettings: RegionalSettings;
+  setUnitPreferences: (preferences: Partial<UnitPreferences>) => void;
+  refreshRegionalSettings: () => void;
+  waterSaveFeedback: { amount: number; id: number } | null;
+  setWaterSaveFeedback: (amount: number | null) => void;
+  waterCollection: WaterCollection;
+  reconcileWaterCollection: () => void;
+  selectWaterAppearance: (id: WaterAppearanceId) => void;
 
   // Onboarding
   isOnboarded: boolean;
@@ -169,6 +188,10 @@ interface AppState {
   todayBeverageLogs: BeverageLog[];
   todayExerciseLogs: ExerciseLog[];
   history: DailyRecord[];
+  trackingStartedDate: string | null;
+  waterDataEpoch: string;
+  externalWaterReceipts: string[];
+  notificationActionReceipts: string[];
   lastResetDate: string;        // "YYYY-MM-DD" — tracks when data was last reset
 
   // Streak tracking
@@ -185,6 +208,8 @@ interface AppState {
   customCups: CustomCup[];
 
   // Weather context
+  weatherProvider: 'apple-weather' | null;
+  weatherAttribution: AppleWeatherAttribution | null;
   weatherTemp: number | null;
   weatherHumidity: number | null;
   weatherApparentTemp: number | null;
@@ -204,6 +229,8 @@ interface AppState {
   notificationsEnabled: boolean;
   notificationFrequency: NotificationFrequency;
   customNotificationInterval: number; // in hours
+  weekendReminderSchedule: WeekendReminderSchedule | null;
+  reminderSnoozedUntil: number | null;
   focusModeEnabled: boolean;
 
   // ─── Actions ──────────────────────────────────────
@@ -213,6 +240,7 @@ interface AppState {
   useCalculatedWaterGoal: () => void;
 
   addWater: (amount: number) => void;
+  importExternalWater: (entry: ExternalWaterEntry) => boolean;
   removeWater: (id: string) => void;
   setWaterGoal: (goal: number) => void;
   resetDaily: () => void;
@@ -241,6 +269,9 @@ interface AppState {
   toggleNotifications: () => void;
   setNotificationsEnabled: (enabled: boolean) => void;
   setNotificationFrequency: (freq: NotificationFrequency, customInterval?: number) => void;
+  setWeekendReminderSchedule: (schedule: WeekendReminderSchedule | null) => void;
+  setReminderSnoozedUntil: (timestamp: number | null) => void;
+  rememberNotificationAction: (id: string) => void;
   setShowQuickAddModal: (show: boolean) => void;
   resetAll: () => void;
   resetWaterData: () => void;
@@ -277,7 +308,8 @@ function calculateDailyGoalFromState(baseGoal: number, _beverages: BeverageLog[]
 
 function upsertHistoryRecord(history: DailyRecord[], record: DailyRecord): DailyRecord[] {
   const withoutSameDate = history.filter((item) => item.date !== record.date);
-  return [...withoutSameDate.slice(-29), record];
+  // Keep the full on-device archive until the user explicitly resets it.
+  return [...withoutSameDate, record].sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /** History'den geriye doğru tarayarak doğru streak'i hesaplar */
@@ -372,6 +404,16 @@ export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
       hasHydrated: false,
+      unitPreferences: { ...defaultUnitPreferences },
+      regionalSettings: readDeviceRegion(),
+      setUnitPreferences: preferences => set(state => ({ unitPreferences: normalizeUnitPreferences({ ...state.unitPreferences, ...preferences }) })),
+      refreshRegionalSettings: () => {
+        // Never persist initial defaults over records still being read at launch.
+        if (get().hasHydrated) set({ regionalSettings: readDeviceRegion() });
+      },
+      waterSaveFeedback: null,
+      setWaterSaveFeedback: amount => set(state => ({ waterSaveFeedback: amount == null ? null : { amount, id: (state.waterSaveFeedback?.id ?? 0) + 1 } })),
+      waterCollection: emptyWaterCollection(),
       isOnboarded: false,
       onboardingStep: 0,
 
@@ -391,6 +433,10 @@ export const useAppStore = create<AppState>()(
       todayBeverageLogs: [],
       todayExerciseLogs: [],
       history: [],
+      trackingStartedDate: null,
+      waterDataEpoch: newWaterDataEpoch(),
+      externalWaterReceipts: [],
+      notificationActionReceipts: [],
       lastResetDate: getLogicalDate(),
 
       // Streak defaults
@@ -405,6 +451,8 @@ export const useAppStore = create<AppState>()(
 
       customCups: defaultCups,
 
+      weatherProvider: null,
+      weatherAttribution: null,
       weatherTemp: null,
       weatherHumidity: null,
       weatherApparentTemp: null,
@@ -422,10 +470,30 @@ export const useAppStore = create<AppState>()(
       notificationsEnabled: true,
       notificationFrequency: 'normal',
       customNotificationInterval: 1.5,
+      weekendReminderSchedule: null,
+      reminderSnoozedUntil: null,
       focusModeEnabled: false,
 
       // ─── Action Implementations ─────────────────────
-      setOnboarded: (status) => set({ isOnboarded: status }),
+      reconcileWaterCollection: () => {
+        const state = get();
+        if (!state.hasHydrated || !state.isOnboarded) return;
+        const date = getLogicalDate();
+        const collection = reconcileWaterCollection(state.waterCollection, state.history, {
+          date, consumed: state.lastResetDate === date ? state.consumed : 0,
+          goal: state.dailyGoal, trackingMode: 'water',
+        });
+        if (JSON.stringify(collection) !== JSON.stringify(state.waterCollection)) set({ waterCollection: collection });
+      },
+      selectWaterAppearance: (id) => {
+        if (!isWaterAppearanceId(id)) return;
+        get().reconcileWaterCollection();
+        const state = get();
+        if (waterAppearances[id].weeks > state.waterCollection.qualifiedWeeks.length) return;
+        if (state.waterCollection.selected !== id) set({ waterCollection: { ...state.waterCollection, selected: id } });
+      },
+      setOnboarded: (status) => set(state => ({ isOnboarded: status,
+        trackingStartedDate: status ? state.trackingStartedDate ?? getLogicalDate() : state.trackingStartedDate })),
       setOnboardingStep: (step) => set({ onboardingStep: step }),
 
       updateProfile: (profile) => {
@@ -436,7 +504,11 @@ export const useAppStore = create<AppState>()(
           const todayExerciseLogs = canEstimateExerciseWater(userProfile) && goal > 0 ? state.todayExerciseLogs
             : state.todayExerciseLogs.map(log => ({ ...log, waterGoalAdditionMl: 0 }));
           const dailyGoal = calculateDailyGoalFromState(goal, [], todayExerciseLogs, 0);
+          const changedCity = profile.city !== undefined && profile.city !== state.userProfile.city;
           return { userProfile, todayExerciseLogs, waterGoalMl: goal, baseGoal: goal, dailyGoal,
+            ...(changedCity ? { lastLocation: null, locationRevision: state.locationRevision + 1,
+              weatherProvider: null, weatherAttribution: null, weatherTemp: null,
+              weatherHumidity: null, weatherApparentTemp: null, weatherUpdatedAt: null } : {}),
             ...calculateGoalStatusUpdate(state, state.consumed, dailyGoal) };
         });
       },
@@ -494,6 +566,49 @@ export const useAppStore = create<AppState>()(
           };
         });
         // Root layout reconciles reminders when intake, target or day changes.
+      },
+
+      importExternalWater: (entry) => {
+        if (!isExternalWaterEntry(entry) || entry.epoch !== get().waterDataEpoch || !get().isOnboarded) return false;
+        get().checkAndResetDay();
+        const date = getLogicalDate(new Date(entry.timestamp));
+        const today = getLogicalDate();
+        if (date > today) return false;
+        let imported = false;
+        set(state => {
+          if (state.externalWaterReceipts.includes(entry.id) || state.todayLogs.some(log => log.id === entry.id)
+            || state.history.some(day => day.logs.some(log => log.id === entry.id))) return {};
+          const log: WaterLog = { id: entry.id, amount: entry.amount, timestamp: entry.timestamp, source: entry.source };
+          const receipts = [...state.externalWaterReceipts, entry.id].slice(-2048);
+          imported = true;
+          if (date === today) {
+            const consumed = state.consumed + entry.amount;
+            return { consumed, todayLogs: [...state.todayLogs, log].sort((a, b) => a.timestamp - b.timestamp),
+              externalWaterReceipts: receipts, ...calculateGoalStatusUpdate(state, consumed, state.dailyGoal) };
+          }
+          // Widget entries can arrive after several days without opening the app.
+          // Put them on the actual 04:00-boundary day, never all on today's total.
+          const existing = state.history.find(day => day.date === date);
+          const updated: DailyRecord = existing
+            ? { ...existing, consumed: recordedWaterMl(existing) + entry.amount, intakeVersion: undefined,
+              logs: [...existing.logs, log].sort((a, b) => a.timestamp - b.timestamp) }
+            : { date, consumed: entry.amount, goal: entry.goal, baseGoal: entry.goal, logs: [log], beverageLogs: [],
+              exerciseLogs: [], trackingMode: 'water', planVersion: 3 };
+          const history = [...state.history.filter(day => day.date !== date), updated].sort((a, b) => a.date.localeCompare(b.date));
+          let best = 0, run = 0, previous = '';
+          for (const day of history) {
+            if (!(day.goal > 0 && recordedWaterMl(day) >= day.goal)) continue;
+            run = previous === getPreviousDate(day.date) ? run + 1 : 1;
+            best = Math.max(best, run); previous = day.date;
+          }
+          const currentStreak = Math.max(state.currentStreak, recalculateStreakFromHistory(history, state.todayGoalMet, today));
+          return { history, externalWaterReceipts: receipts, currentStreak,
+            longestStreak: Math.max(state.longestStreak, best, currentStreak),
+            longestStreakBeforeToday: Math.max(state.longestStreakBeforeToday ?? 0, best),
+            lastGoalMetDate: state.todayGoalMet ? today : findLatestGoalMetDate(history),
+            trackingStartedDate: !state.trackingStartedDate || date < state.trackingStartedDate ? date : state.trackingStartedDate };
+        });
+        return imported;
       },
 
       resetDaily: () => {
@@ -579,7 +694,7 @@ export const useAppStore = create<AppState>()(
               const newHistory = upsertHistoryRecord(prev.history, record);
               // Streak'i history'den doğrula (güvenlik ağı)
               const verified = recalculateStreakFromHistory(newHistory, false, today);
-              // The archive retains 30 days, not the entire lifetime of a streak.
+              // Preserve streak summaries from older, previously truncated archives.
               const verifiedStreak = gapDays === 1 && state.todayGoalMet && state.dailyGoal > 0 && state.consumed >= state.dailyGoal
                 ? Math.max(verified, state.currentStreak) : verified;
               return {
@@ -735,6 +850,8 @@ export const useAppStore = create<AppState>()(
         })),
 
       setWeather: (temp, humidity, apparentTemp = temp) => set({
+        weatherProvider: null,
+        weatherAttribution: null,
         weatherTemp: temp,
         weatherHumidity: humidity,
         weatherApparentTemp: apparentTemp,
@@ -761,6 +878,8 @@ export const useAppStore = create<AppState>()(
             ? { ...state.userProfile, city: update.city }
             : state.userProfile,
           lastLocation: location,
+          weatherProvider: update.attribution ? 'apple-weather' : null,
+          weatherAttribution: update.attribution ?? null,
           weatherTemp: update.temperature,
           weatherHumidity: update.humidity,
           weatherApparentTemp: update.apparentTemperature,
@@ -788,6 +907,8 @@ export const useAppStore = create<AppState>()(
           locationRevision: state.locationRevision + 1,
           backgroundLocationEnabled: false,
           lastLocation: null,
+          weatherProvider: null,
+          weatherAttribution: null,
           weatherTemp: null,
           weatherHumidity: null,
           weatherApparentTemp: null,
@@ -822,8 +943,22 @@ export const useAppStore = create<AppState>()(
         }));
       },
 
+      setWeekendReminderSchedule: (schedule) => {
+        if (schedule !== null && !isValidWeekendSchedule(schedule)) return;
+        set({ weekendReminderSchedule: schedule });
+      },
+      setReminderSnoozedUntil: timestamp => {
+        if (timestamp !== null && (!Number.isFinite(timestamp) || timestamp < 0)) return;
+        if (timestamp !== get().reminderSnoozedUntil) set({ reminderSnoozedUntil: timestamp });
+      },
+      rememberNotificationAction: id => set(state => ({ notificationActionReceipts:
+        state.notificationActionReceipts.includes(id) ? state.notificationActionReceipts
+          : [...state.notificationActionReceipts, id].slice(-256) })),
+
       resetAll: () => {
         set({
+          unitPreferences: { ...defaultUnitPreferences }, regionalSettings: readDeviceRegion(), waterSaveFeedback: null,
+          waterCollection: emptyWaterCollection(),
           isOnboarded: false,
           onboardingStep: 0,
           userProfile: defaultProfile,
@@ -844,7 +979,13 @@ export const useAppStore = create<AppState>()(
           todayBeverageLogs: [],
           todayExerciseLogs: [],
           history: [],
+          trackingStartedDate: null,
+          waterDataEpoch: newWaterDataEpoch(),
+          externalWaterReceipts: [],
+          notificationActionReceipts: [],
           lastResetDate: getLogicalDate(),
+          weatherProvider: null,
+          weatherAttribution: null,
           weatherTemp: null,
           weatherHumidity: null,
           weatherApparentTemp: null,
@@ -860,6 +1001,8 @@ export const useAppStore = create<AppState>()(
           notificationsEnabled: true,
           notificationFrequency: 'normal',
           customNotificationInterval: 1.5,
+          weekendReminderSchedule: null,
+          reminderSnoozedUntil: null,
           focusModeEnabled: false,
           currentStreak: 0,
           longestStreak: 0,
@@ -873,6 +1016,8 @@ export const useAppStore = create<AppState>()(
 
       resetWaterData: () => {
         set((state) => ({
+          waterSaveFeedback: null,
+          waterCollection: emptyWaterCollection(),
           trackingMode: 'water',
           intakeVersion: undefined,
           consumed: 0,
@@ -880,6 +1025,10 @@ export const useAppStore = create<AppState>()(
           todayBeverageLogs: [],
           todayExerciseLogs: [],
           history: [],
+          trackingStartedDate: state.isOnboarded ? getLogicalDate() : null,
+          waterDataEpoch: newWaterDataEpoch(),
+          externalWaterReceipts: [],
+          notificationActionReceipts: [],
           lastResetDate: getLogicalDate(),
           dailyGoal: calculateDailyGoalFromState(
             state.baseGoal,
@@ -939,9 +1088,20 @@ export const useAppStore = create<AppState>()(
       merge: (persisted, current) => {
         const saved = persisted as Partial<AppState> | undefined;
         const merged = { ...current, ...saved };
+        // Never relabel cached observations from a previous provider as Apple
+        // Weather. Preserve all location choices and water/exercise history.
+        const weatherCache = saved?.weatherProvider === 'apple-weather' && isWeatherAttribution(saved.weatherAttribution)
+          ? {} : { weatherProvider: null, weatherAttribution: null, weatherTemp: null,
+            weatherHumidity: null, weatherApparentTemp: null, weatherUpdatedAt: null,
+            weatherExposurePlan: null, weatherAdjustmentMl: 0,
+            lastWeatherGoalChangeMl: 0, lastWeatherGoalChangeReason: null };
         const todayExerciseLogs = canEstimateExerciseWater(merged.userProfile) && merged.baseGoal > 0 ? merged.todayExerciseLogs
           : merged.todayExerciseLogs.map(log => ({ ...log, waterGoalAdditionMl: 0 }));
-        return { ...merged, hasHydrated: false,
+        return { ...merged, ...weatherCache, hasHydrated: false,
+          unitPreferences: normalizeUnitPreferences(saved?.unitPreferences), regionalSettings: readDeviceRegion(), waterSaveFeedback: null,
+          waterCollection: normalizeWaterCollection(saved?.waterCollection, getLogicalDate()),
+          trackingStartedDate: merged.isOnboarded || merged.history.length > 0
+            ? trackingStartDate(merged.history, merged.lastResetDate, saved?.trackingStartedDate) : null,
           todayExerciseLogs,
           dailyGoal: calculateDailyGoalFromState(merged.baseGoal, [], todayExerciseLogs, 0),
           longestStreakBeforeToday: saved?.longestStreakBeforeToday ?? saved?.longestStreak ?? 0 };

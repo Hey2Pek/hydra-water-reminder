@@ -1,0 +1,25 @@
+diff --git a/node_modules/decode-uri-component/index.js b/node_modules/decode-uri-component/index.js
+--- a/node_modules/decode-uri-component/index.js
++++ b/node_modules/decode-uri-component/index.js
+@@ -128,7 +128,8 @@ function customDecodeURIComponent(input) {
+ 	return input.replace(multiMatcher, run => decode(run));
+ }
+ 
+-export default function decodeUriComponent(encodedURI) {
++// SDK 57 query-string uses CommonJS; preserve the upstream 0.5.1 scanner.
++module.exports = function decodeUriComponent(encodedURI) {
+ 	if (typeof encodedURI !== 'string') {
+ 		throw new TypeError(`Expected \`encodedURI\` to be of type \`string\`, got \`${typeof encodedURI}\``);
+ 	}
+diff --git a/node_modules/decode-uri-component/package.json b/node_modules/decode-uri-component/package.json
+--- a/node_modules/decode-uri-component/package.json
++++ b/node_modules/decode-uri-component/package.json
+@@ -10,7 +10,7 @@
+ 		"email": "sam.verschueren@gmail.com",
+ 		"url": "github.com/SamVerschueren"
+ 	},
+-	"type": "module",
++	"type": "commonjs",
+ 	"exports": {
+ 		"types": "./index.d.ts",
+ 		"default": "./index.js"

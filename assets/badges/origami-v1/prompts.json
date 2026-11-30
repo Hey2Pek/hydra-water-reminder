@@ -1,0 +1,32 @@
+{
+  "tool": "built-in image_gen",
+  "reference": "streak-7-v1.png",
+  "base": "Use case: precise-object-edit / stylized-concept. Edit the supplied achievement badge into another milestone in the SAME COLLECTION.\nReference image: the approved C-style origami crane 7-day badge. Preserve its exact visual language: dimensional folded pearl-white paper/enamel forms, rich sapphire #1B60D1, aqua #5CBAF2 and very restrained fine metallic gold edging, satin-blue flowing ribbon at the bottom, small sparse four-point glints, crisp high-end collectible finish. Not a round medal, not a shield, not a glass coin. Never use a droplet logo.\nKeep one large compact balanced badge centered on a square canvas, fully visible with about 8% equal outer padding. Preserve genuine transparent alpha background; do not render a black, white or checkerboard background. No scene, floor, mockup, watermark, app logo, external labels, or extra badges.\nRetain the bottom ribbon's flowing S-curves and recognizable proportions, but replace the central origami subject and ribbon symbol as specified below. The central subject must be a real original alternative, not a crane with a changed number. Metallic accents stay thin and secondary; sapphire, white and aqua dominate.",
+  "variants": [
+    {
+      "file": "first-water-v1.png",
+      "label": "İlk kayıt",
+      "detail": "Replace the crane with a graceful sculptural folded origami drinking tumbler, a pearl-white faceted cup with deep sapphire folded sides and a simple aqua water surface visible at the opening. A small four-point glint floats above it, with one understated aqua swoosh. The cup has no handle and looks like elegant folded paper/enamel, not a wine glass or trophy. On the ribbon, replace the 7 with one large perfectly readable pearl-white numeral \"1\". No other text."
+    },
+    {
+      "file": "daily-goal-v1.png",
+      "label": "Günlük hedef",
+      "detail": "Replace the crane with one confident large five-point ORIGAMI STAR, sculpted from alternating pearl-white, sapphire and aqua folded facets, its sharp but elegant planes clearly visible. Keep the lower flowing ribbon and a tasteful short aqua flourish behind the star. On the ribbon replace the numeral 7 with one large pearl-white check mark \"✓\", NOT a medical cross and no numeral. No other text."
+    },
+    {
+      "file": "streak-3-v1.png",
+      "label": "3 günlük seri",
+      "detail": "Replace the crane with a beautiful compact origami SAILBOAT sailing forward: one tall pearl-white folded triangular sail with sapphire/aqua folds, a small secondary folded sail and a sharply folded sapphire hull. A couple of restrained curved aqua enamel waves can connect the boat visually to the lower ribbon. Keep the silhouette upright, readable and collectible, not a full landscape. On the ribbon replace the 7 with a large perfectly readable pearl-white numeral \"3\". No other text."
+    },
+    {
+      "file": "streak-14-v1.png",
+      "label": "14 günlük seri",
+      "detail": "Replace the crane with an elegant ORIGAMI MOUNTAIN SUMMIT: a compact triangular folded pearl-white peak, sapphire and aqua folded faces, with two small supporting folded peaks. A tiny clean sapphire pennant at the top represents steady progress, but it has NO writing. Use paper/enamel facets, NOT a landscape diorama or snow scenery. Preserve the same graceful flowing lower ribbon. On the ribbon replace the 7 with large perfectly readable pearl-white numerals \"14\". No other text."
+    },
+    {
+      "file": "streak-30-v1.png",
+      "label": "30 günlük seri",
+      "detail": "Replace the crane with a majestic but elegant ORIGAMI PHOENIX rising upward, both wings spread in a balanced celebratory silhouette, a small proud folded head and three long graceful geometric tail feathers flowing toward the ribbon. Folded pearl-white wings alternate with deep sapphire and aqua facets. Thin metallic edging and two small glints add the highest-tier finish, but no red/orange fire, no crown, no drop logo, no background. Keep the same family of flowing sapphire lower ribbon. On the ribbon replace the 7 with large perfectly readable pearl-white numerals \"30\". No other text."
+    }
+  ]
+}

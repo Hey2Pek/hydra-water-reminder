@@ -16,10 +16,19 @@
     },
     "production": {
       "distribution": "store",
-      "autoIncrement": true
+      "autoIncrement": true,
+      "node": "24.19.0",
+      "ios": {
+        "image": "macos-tahoe-26.5-xcode-26.6"
+      }
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "ascAppId": "6776209975",
+        "appleTeamId": "3RRH5US4QS"
+      }
+    }
   }
 }

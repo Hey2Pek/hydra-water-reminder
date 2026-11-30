@@ -1,6 +1,6 @@
 # Hydra — App Store hazırlık notları
 
-Hazırlama tarihi: 16 Ekim 2026. Bu dosya taslaktır; App Store Connect üzerinde hiçbir alan değiştirilmedi ve yeni native build alınmadı.
+Son kaynak güncellemesi: 30 Ekim 2026. Bu dosya sonraki sürüm için taslaktır; App Store Connect üzerinde hiçbir alan değiştirilmedi ve yeni native build alınmadı. [WeatherKit hesap hazırlığı ve native kabul listesi](APPLE_WEATHERKIT.md).
 
 ## Sürüm ve kapsam
 
@@ -17,14 +17,14 @@ Apple, cihaz dışına gönderilip gerçek zamanlı isteğin ötesinde tutulan v
 | Mevcut veri akışı | Beyan kontrolü |
 | --- | --- |
 | Yaş/cinsiyet/kilo/boy, su ve egzersiz kayıtları cihazda; geliştirici sunucusuna gönderilmiyor | Yalnızca cihazda kalan kayıtlar için toplama beyanı eklemeyin. |
-| Hava isteği: Open-Meteo'ya iki ondalıklı koordinatlar | Coarse Location / App Functionality değerlendirmesi gerekir; “Data Not Collected” seçimini doğrudan kullanmayın. |
-| Elle şehir araması Open-Meteo'ya gider | Sağlayıcının arama günlükleri için Search History sınıflandırmasını da değerlendirin. |
-| Sağlayıcının IP ve teknik sunucu günlükleri | IP sınıflandırmasını kullanımına göre seçin; teknik tanılama için Diagnostics değerlendirilmeli. |
+| İki ondalıklı koordinatla native Apple WeatherKit isteği | Apple'ın kendi framework/servisinin kendi topladığı veriler için geliştirici beyanından sorumlu değilsiniz; geliştiriciye ayrı bir akış eklenmediğini doğrulayın. |
+| Elle şehir araması native Apple MapKit'e gider | Apple servisleri için aynı kural geçerlidir; ayrı şehir arama sağlayıcısı veya geliştirici arama geçmişi yoktur. |
+| Apple'ın teknik servis işleyişi | Geliştirici bu sunucu günlüklerine erişmez. Önceki sağlayıcıya ait süre ve IP varsayımlarını Apple'a taşımayın. |
 | Kullanıcının isteğe bağlı destek e-postası Gmail'e gider | Email Address ve Customer Support; isteğe bağlı beyan istisnasının tüm koşullarını ayrıca kontrol edin. |
 
-“Linked to User” için hesap olmaması tek başına yeterli değildir; sağlayıcının IP/konum kayıtlarıyla bağlantılanabilirliğini doğrulayın. Mevcut kodda reklam, reklam kimliği veya reklam amaçlı takip yoktur. Bu alanlar nihai hukuki onay değildir; yayıncı tarafından doğrulanmalıdır. [Apple açıklaması](https://developer.apple.com/app-store/app-privacy-details/).
+Bir veri türünün gerçekten beyan edilmesi gerekiyorsa “Linked to User” için hesap olmaması tek başına yeterli değildir. Mevcut kodda reklam, reklam kimliği veya reklam amaçlı takip yoktur. Bu alanlar nihai hukuki onay değildir; yayıncı tarafından doğrulanmalıdır. [Apple açıklaması ve Apple framework istisnası](https://developer.apple.com/app-store/app-privacy-details/).
 
-Open-Meteo'nun mevcut politikası koordinat içerebilen sunucu günlüklerini 90 gün sonra siler; geliştirici bu günlükleri yönetmez. [Sağlayıcı politikası](https://open-meteo.com/en/terms).
+Mağazadaki mevcut sürüm hâlâ önceki hava sağlayıcısını kullanıyorsa gizlilik etiketini yalnızca yeni yerel kaynak koda bakarak daraltmayın. Yeni sürüm yayımlanırken gerçek veri akışıyla eşleştirin. Web politikasının iki dilde yayımlanması ayrı bir yayın adımıdır ve bu turda yapılmadı.
 
 ## URL ve ekran görüntüleri
 
@@ -43,6 +43,10 @@ Hydra is a water habit tracker. No sign-in or demo account is required. The app 
 Complete the profile flow, then tap the centre + button from any tab to add water or log an exercise. Settings allows profile edits, a personal goal, reminder frequency and Turkish/English language selection. Adult starting goals are adjustable estimates, not medical prescriptions. Exercise offers general advice and, for eligible profiles, an optional goal-increase estimate. The option starts off; only explicit confirmation adds the estimate to today's goal. Deleting the workout removes it. Weather does not automatically increase the goal.
 
 Notifications are optional local reminders. Location is optional and foreground-only, for local weather; a city can also be selected manually. Basic tracking works offline and without either permission. Settings includes an offline privacy policy and a local reset action. There is no HealthKit integration or developer backend receiving daily records.
+
+On iOS, optional weather uses the native Apple WeatherKit Swift API, and manual city lookup uses native Apple MapKit. Weather values include Apple Weather attribution and a legal data-source link. No WeatherKit REST credentials or developer weather proxy are used.
+
+The next native build also includes Home Screen and Lock Screen water widgets. On iOS 17+, cup shortcuts can record water without launching the app; the custom-amount link opens the existing entry form. Reminder notifications offer typed millilitre entry and a 15-minute snooze within reminder hours. Settings includes an optional Saturday/Sunday schedule. Widget/notification entries use an on-device App Group journal and are imported into app history once; no server sync or analytics was added. These native features still require the new binary and real-device verification before submission.
 
 ## Mağaza açıklaması — Türkçe taslak
 

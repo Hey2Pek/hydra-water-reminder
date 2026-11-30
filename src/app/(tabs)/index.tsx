@@ -6,7 +6,8 @@ import { View, Text, ScrollView, Pressable, useWindowDimensions, Alert, AppState
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Drop, FireSimple } from 'phosphor-react-native';
-import { useTranslation, getLocale } from '../../i18n';
+import { useTranslation } from '../../i18n';
+import { useUnits } from '../../components/use-units';
 import { useAppStore } from '../../store/useAppStore';
 import { waterProgress } from '../../core/water-plan';
 import { exerciseWaterAdvice } from '../../core/exercise-water-advice';
@@ -15,14 +16,21 @@ import { WeatherAttribution } from '../../components/weather-attribution';
 import { LiquidProgress } from '../../components/ui/LiquidProgress';
 import { useGlassScrollPadding } from '../../components/ui/liquid-glass';
 import { colors } from '../../design-system/theme/colors';
+import { createDailyWaterSchedule } from '../../core/daily-water-schedule';
+import { DailyWaterPlan } from '../../components/daily-water-plan';
+import { HydraLogo } from '../../components/hydra-logo';
+import { waterAppearances } from '../../design-system/theme/water-appearances';
 
 export default function DashboardScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const bottom = useGlassScrollPadding();
+  const state = useAppStore();
+  const units = useUnits();
+  const appearance = waterAppearances[state.waterCollection.selected];
   const { consumed, dailyGoal, baseGoal, todayLogs, todayExerciseLogs, removeWater, removeExercise, currentStreak,
-    weatherTemp, weatherHumidity, weatherApparentTemp, weatherUpdatedAt, locationMode } = useAppStore();
+    weatherTemp, weatherHumidity, weatherApparentTemp, weatherUpdatedAt, locationMode } = state;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000);
@@ -30,6 +38,7 @@ export default function DashboardScreen() {
     return () => { clearInterval(timer); sub.remove(); };
   }, []);
   const progress = waterProgress(consumed, dailyGoal);
+  const waterPlan = createDailyWaterSchedule(state, new Date(now));
   const reached = dailyGoal > 0 && consumed >= dailyGoal;
   const hour = new Date(now).getHours();
   const greeting = hour < 12 ? 'Günaydın!' : hour < 18 ? 'İyi günler!' : 'İyi akşamlar!';
@@ -48,22 +57,22 @@ export default function DashboardScreen() {
         <Text style={{ fontSize: typography.sizes.h1, fontWeight: '700', color: colors.textPrimary }}>{t(greeting)}</Text>
         <Text style={{ color: colors.textSecondary, fontSize: typography.sizes.body }}>{t(reached ? 'Bugünkü su hedefinize ulaştınız.' : 'Her yudum bir adım.')}</Text>
       </View>
-      <Drop size={32} weight="fill" color={colors.primary} />
+      <HydraLogo size={32} />
     </View>
     <View style={{ alignItems: 'center', gap: spacing.mdPlus, paddingVertical: spacing.smPlus }}>
       <View style={{ width: ringSize, height: ringSize, alignItems: 'center', justifyContent: 'center' }}>
-        <LiquidProgress size={ringSize} progress={progress / 100} colors={[colors.primary, colors.progressLight]} />
+        <LiquidProgress size={ringSize} progress={progress / 100} colors={[...appearance.water]} waveHeight={appearance.wave} />
         <View pointerEvents="box-none" style={{ position: 'absolute', alignItems: 'center', gap: spacing.xs }}>
-          <Text selectable numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ maxWidth: ringSize - spacing.xl, color: colors.textPrimary, fontSize: typography.sizes.progressValue, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{consumed}</Text>
-          <Text style={{ color: colors.textPrimary, fontSize: typography.sizes.body }}>ml</Text>
+          <Text selectable numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ maxWidth: ringSize - spacing.xl, color: colors.textPrimary, fontSize: typography.sizes.progressValue, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{units.waterNumber(consumed)}</Text>
+          <Text style={{ color: colors.textPrimary, fontSize: typography.sizes.body }}>{units.waterUnit}</Text>
         </View>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={t('Su hedefini düzenle')} onPress={() => router.push('/water-goal')} hitSlop={spacing.smPlus} style={{ paddingVertical: spacing.xs }}>
-        <Text style={{ color: colors.textSecondary, fontSize: typography.sizes.caption }}>{dailyGoal > 0 ? '/ ' + dailyGoal + ' ml' : t('Hedefsiz takip')}{dailyGoal > baseGoal ? ' · ' + t('+{0} ml egzersiz', { 0: dailyGoal - baseGoal }) : ''}</Text>
+        <Text style={{ color: colors.textSecondary, fontSize: typography.sizes.caption }}>{dailyGoal > 0 ? '/ ' + units.waterText(dailyGoal) : t('Hedefsiz takip')}{dailyGoal > baseGoal ? ' · ' + t('+{0} egzersiz', { 0: units.waterText(dailyGoal - baseGoal) }) : ''}</Text>
       </Pressable>
       <View style={{ flexDirection: 'row', width: '100%', justifyContent: 'space-around', gap: spacing.smPlus }}>
         {dailyGoal > 0 && <><View style={{ alignItems: 'center', gap: spacing.xs }}><Text style={{ fontSize: typography.sizes.h2, fontWeight: '600', color: colors.textPrimary }}>{Math.round(progress)}%</Text><Text style={{ color: colors.textSecondary }}>{t('tamamlandı')}</Text></View>
-          <View style={{ alignItems: 'center', gap: spacing.xs }}><Text style={{ fontSize: typography.sizes.h2, fontWeight: '600', color: colors.textPrimary }}>{Math.max(0, dailyGoal - consumed)}</Text><Text style={{ color: colors.textSecondary }}>{t('ml kaldı')}</Text></View></>}
+          <View style={{ alignItems: 'center', gap: spacing.xs }}><Text style={{ fontSize: typography.sizes.h2, fontWeight: '600', color: colors.textPrimary }}>{units.waterNumber(Math.max(0, dailyGoal - consumed))}</Text><Text style={{ color: colors.textSecondary }}>{t('{0} kaldı', { 0: units.waterUnit })}</Text></View></>}
         <View style={{ alignItems: 'center', gap: spacing.xs }}><Text style={{ fontSize: typography.sizes.h2, fontWeight: '600', color: colors.textPrimary }}>{todayLogs.length}</Text><Text style={{ color: colors.textSecondary }}>{t('kayıt')}</Text></View>
       </View>
     </View>
@@ -81,16 +90,17 @@ export default function DashboardScreen() {
       <Text style={{ color: colors.textSecondary, lineHeight: 21 }}>{t(exerciseWaterAdvice({ durationMinutes: lastExercise.durationMinutes, intensity: lastExercise.intensity,
         temperature: locationMode === 'off' ? null : weatherTemp, humidity: weatherHumidity, apparentTemperature: weatherApparentTemp, weatherUpdatedAt, now }))}</Text>
     </View>}
+    {dailyGoal > 0 && <DailyWaterPlan plan={waterPlan} remindersPaused={!state.notificationsEnabled || state.focusModeEnabled} />}
     <View style={{ gap: spacing.smPlus }}>
       <Text style={{ fontSize: typography.sizes.h3, fontWeight: '600', color: colors.textPrimary }}>{t('Bugünkü kayıtlar')}</Text>
       {entries.length === 0 && <Text style={{ color: colors.textSecondary }}>{t('İlk su kaydınızı ekleyin.')}</Text>}
       {entries.map(item => <Pressable key={item.id} accessibilityRole="button"
-        accessibilityLabel={item.type === 'water' ? t('{0} ml su kaydı, silmek için dokunun', { 0: item.amount }) : t('{0} egzersiz kaydı, silmek için dokunun', { 0: t(item.exerciseName) })}
+        accessibilityLabel={item.type === 'water' ? t('{0} su kaydı, silmek için dokunun', { 0: units.waterText(item.amount) }) : t('{0} egzersiz kaydı, silmek için dokunun', { 0: t(item.exerciseName) })}
         onPress={() => deleteEntry(item.id, item.type)}
         style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border }}>
         {item.type === 'water' ? <Drop size={22} color={colors.primary} /> : <Text>{item.emoji}</Text>}
-        <Text style={{ color: colors.textSecondary }}>{new Date(item.timestamp).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' })}</Text>
-        <Text selectable style={{ flex: 1, color: colors.textPrimary, fontSize: typography.sizes.body }}>{item.type === 'water' ? t('{0} ml su', { 0: item.amount }) : t('{0} · {1} dk', { 0: t(item.exerciseName), 1: item.durationMinutes })}{item.type === 'exercise' && item.waterGoalAdditionVersion === 1 && (item.waterGoalAdditionMl ?? 0) > 0 ? ' · ' + t('hedefe +{0} ml', { 0: item.waterGoalAdditionMl ?? 0 }) : ''}</Text>
+        <Text style={{ color: colors.textSecondary }}>{units.dateTime(item.timestamp)}</Text>
+        <Text selectable style={{ flex: 1, color: colors.textPrimary, fontSize: typography.sizes.body }}>{item.type === 'water' ? t('{0} su', { 0: units.waterText(item.amount) }) : t('{0} · {1} dk', { 0: t(item.exerciseName), 1: item.durationMinutes })}{item.type === 'exercise' && item.waterGoalAdditionVersion === 1 && (item.waterGoalAdditionMl ?? 0) > 0 ? ' · ' + t('hedefe +{0}', { 0: units.waterText(item.waterGoalAdditionMl ?? 0) }) : ''}</Text>
       </Pressable>)}
     </View>
   </ScrollView></SafeAreaView>;

@@ -2,12 +2,19 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { ExerciseEntryForm } from '../src/components/exercise-entry-form';
 import { flushAppStore } from '../src/store/useAppStore';
+import { entryStyles } from '../src/components/entry-styles';
 const mockAdd = jest.fn();
 const mockState = { addExercise: mockAdd, baseGoal:2700,todayExerciseLogs:[],userProfile: { age:24,weight:83,height:183,sweatLevel:'moderate',wakeUpTime:'07:00',bedTime:'23:00' }, locationMode:'off' };
 jest.mock('../src/store/useAppStore',()=>({useAppStore:()=>mockState,flushAppStore:jest.fn(async()=>{})}));
 jest.mock('../src/i18n',()=>({useTranslation:()=>({t:(s:string)=>s}),getLocale:()=> 'tr-TR'}));
 jest.mock('../src/components/exercise-goal-option',()=>({ExerciseGoalOption:jest.requireActual('react-native').View}));
 beforeEach(()=>jest.clearAllMocks());
+it('centers the exercise grid without changing card text alignment',()=>{
+ expect(entryStyles.exerciseGrid.justifyContent).toBe('center');
+ expect(entryStyles.exerciseGrid.flexWrap).toBe('wrap');
+ expect(entryStyles.exerciseCard.alignItems).toBe('center');
+ expect(entryStyles.exerciseCardName.textAlign).toBe('center');
+});
 it('uses the original exercise grid and duration chips and calculates distance-based pace',async()=>{
  let tree:renderer.ReactTestRenderer;act(()=>{tree=renderer.create(<ExerciseEntryForm onSaved={jest.fn()}/>);});
  const press=(id:string)=>tree!.root.findAll(n=>n.props.testID===id&&typeof n.props.onPress==='function')[0];

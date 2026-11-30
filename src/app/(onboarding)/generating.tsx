@@ -9,11 +9,13 @@ import { spacing } from '../../design-system/theme/spacing';
 
 import { GlassPrimaryButton } from '../../components/ui/glass-primary-button';
 import { useAppStore } from '../../store/useAppStore';
+import { useUnits } from '../../components/use-units';
 
 
 
 export default function GeneratingScreen() {
   const { t } = useTranslation();
+  const units = useUnits();
   const router = useRouter();
   const generatedGoal = useAppStore((state) => state.dailyGoal);
   const calculateGoal = useAppStore((state) => state.useCalculatedWaterGoal);
@@ -34,8 +36,8 @@ export default function GeneratingScreen() {
         <View style={styles.resultCard}>
           <Text style={styles.resultLabel}>{t('GÜNLÜK SU HEDEFİNİZ')}</Text>
           <View style={styles.resultRow}>
-            <Text selectable style={styles.resultNumber}>{generatedGoal > 0 ? generatedGoal : '—'}</Text>
-            <Text style={styles.resultUnit}>ml</Text>
+            <Text selectable style={styles.resultNumber}>{generatedGoal > 0 ? units.waterNumber(generatedGoal) : '—'}</Text>
+            <Text style={styles.resultUnit}>{units.waterUnit}</Text>
           </View>
           <Text style={styles.resultNote}>
             {t('Bu bir başlangıç tahminidir, tıbbi öneri değildir.')}

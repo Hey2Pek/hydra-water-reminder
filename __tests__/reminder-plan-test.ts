@@ -59,13 +59,13 @@ it('respects the pending budget, even with a fifteen-minute interval', () => {
   expect(createReminderPlan(custom, now, -1)).toEqual([]);
   expect(createReminderPlan(custom, now, Infinity)).toEqual([]);
 });
-test.each([['07:00', '07:00'], ['07:00', '08:30']])('does not force reminders outside short/empty windows %s–%s', (wakeUpTime, bedTime) => {
+test.each([['07:00', '07:00'], ['07:00', '07:30']])('does not force reminders outside short/empty windows %s–%s', (wakeUpTime, bedTime) => {
   expect(createReminderPlan({ ...state, userProfile: { wakeUpTime, bedTime } }, now)).toEqual([]);
 });
-it('honors minute precision and the two-hour pre-sleep quiet period', () => {
+it('honors minute precision and the one-hour pre-sleep quiet period', () => {
   const plan = createReminderPlan({ ...state, userProfile: { wakeUpTime: '07:45', bedTime: '23:15' } }, now);
   expect(plan[0].date.getMinutes()).toBe(45);
-  expect(plan.every((item) => item.date.getHours() < 21)).toBe(true);
+  expect(plan.every((item) => item.date.getHours() < 22)).toBe(true);
 });
 it('handles an overnight wake window and the 04:00 hydration-day boundary', () => {
   const time = new Date(2026, 9, 15, 2, 15);
@@ -75,7 +75,7 @@ it('handles an overnight wake window and the 04:00 hydration-day boundary', () =
   const plan = createReminderPlan(overnight, time);
   expect(plan[0].date.getHours()).toBe(4);
   expect(plan[0].logicalDate).toBe('2026-10-15');
-  expect(plan.every((item) => item.date.getHours() >= 22 || item.date.getHours() < 6)).toBe(true);
+  expect(plan.every((item) => item.date.getHours() >= 22 || item.date.getHours() < 7)).toBe(true);
 });
 it('does not mutate a supplied clock value and gives each reminder a unique date/id', () => {
   const before = now.getTime(); const plan = createReminderPlan(state, now);
@@ -95,7 +95,7 @@ it('keeps actual local reminder times out of the quiet window on clock-change da
   const spring = new Date(2026, 2, 8, 0, 10);
   const plan = createReminderPlan({ ...state, lastResetDate: getLogicalDate(spring), userProfile: { wakeUpTime: '01:00', bedTime: '05:00' } }, spring);
   expect(plan.length).toBeGreaterThan(0);
-  expect(plan.every((item) => item.date.getHours() >= 1 && item.date.getHours() < 3)).toBe(true);
+  expect(plan.every((item) => item.date.getHours() >= 1 && item.date.getHours() < 4)).toBe(true);
 });
 
 it('schedules neutral reminders in tracking-only mode without a false completion', () => {

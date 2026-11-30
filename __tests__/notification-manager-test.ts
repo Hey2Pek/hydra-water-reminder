@@ -3,12 +3,18 @@ import * as Notifications from 'expo-notifications';
 import { NotificationManager } from '../src/core/notifications/notificationManager';
 import { getLogicalDate } from '../src/core/logical-date';
 import type { ReminderState } from '../src/core/notifications/reminder-plan';
+import { supportsNativeWaterActions, syncWaterWidgets } from '../src/core/widgets/widget-sync';
 
-let mockState: ReminderState;
+let mockState: ReminderState & { waterDataEpoch: string };
 jest.mock('../src/store/useAppStore', () => ({ useAppStore: { getState: () => mockState } }));
 jest.mock('../src/i18n', () => ({ t: (key: string) => `translated:${key}` }));
+jest.mock('../src/core/widgets/widget-sync', () => ({ supportsNativeWaterActions: jest.fn(() => false), syncWaterWidgets: jest.fn(async () => {}) }));
 jest.mock('expo-notifications', () => ({
   setNotificationHandler: jest.fn(), setNotificationChannelAsync: jest.fn(async () => {}),
+  setNotificationCategoryAsync: jest.fn(async () => null),
+  getLastNotificationResponseAsync: jest.fn(async () => null),
+  clearLastNotificationResponseAsync: jest.fn(async () => {}),
+  getNotificationChannelAsync: jest.fn(async () => null),
   addNotificationReceivedListener: jest.fn(), addNotificationResponseReceivedListener: jest.fn(),
   getPermissionsAsync: jest.fn(async () => ({ status: 'granted' })), requestPermissionsAsync: jest.fn(),
   getAllScheduledNotificationsAsync: jest.fn(async () => []), getPresentedNotificationsAsync: jest.fn(async () => []),
@@ -21,10 +27,14 @@ const scheduled = jest.mocked(Notifications.scheduleNotificationAsync);
 beforeEach(() => {
   jest.useFakeTimers(); jest.setSystemTime(new Date(2026, 9, 14, 10, 15));
   jest.clearAllMocks();
+  jest.mocked(supportsNativeWaterActions).mockReturnValue(false);
+  jest.mocked(syncWaterWidgets).mockReset();
   jest.mocked(Notifications.getPermissionsAsync).mockResolvedValue({ status: 'granted' } as any);
   jest.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue([]);
   jest.mocked(Notifications.getPresentedNotificationsAsync).mockResolvedValue([]);
+  jest.mocked(Notifications.getNotificationChannelAsync).mockResolvedValue(null);
   mockState = {
+    waterDataEpoch: 'test-water-epoch',
     hasHydrated: true, isOnboarded: true, notificationsEnabled: true, focusModeEnabled: false,
     notificationFrequency: 'normal', customNotificationInterval: 1.5,
     consumed: 0, dailyGoal: 2700, lastResetDate: getLogicalDate(),
@@ -45,6 +55,8 @@ it('migrates old reminders but preserves unrelated requests and their pending bu
   expect(scheduled.mock.calls.every(([request]) => (request.trigger as any).type === 'date')).toBe(true);
   expect(scheduled.mock.calls[0][0].content.body).toContain('translated:');
   expect(scheduled.mock.calls[0][0].content.title).toBe('translated:Bir su molası 💧');
+  expect(scheduled.mock.calls.every(([request]) => request.content.sound === 'hydra_water_drop.wav')).toBe(true);
+  expect(scheduled.mock.calls.every(([request]) => request.content.data?.soundVersion === 1)).toBe(true);
 });
 it('clears today at goal completion without disabling tomorrow', async () => {
   jest.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue([{identifier:'hydra-daily-17',content:{data:{type:'reminder'}}}] as any);
@@ -138,4 +150,53 @@ it('replaces outdated-language copy even when the identifier is unchanged', asyn
   await NotificationManager.scheduleDailyReminders();
   expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledTimes(existing.length);
   expect(scheduled).toHaveBeenCalledTimes(existing.length);
+});
+
+it('replaces old default-sound reminders even if their text and identifiers match', async () => {
+  await NotificationManager.scheduleDailyReminders();
+  const existing = scheduled.mock.calls.map(([request]) => ({
+    ...request, content: { ...request.content, sound: true,
+      data: { ...request.content.data, soundVersion: undefined } },
+  }));
+  scheduled.mockClear();
+  jest.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue(existing as any);
+  await NotificationManager.scheduleDailyReminders();
+  expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledTimes(existing.length);
+  expect(scheduled).toHaveBeenCalledTimes(existing.length);
+  expect(scheduled.mock.calls.every(([request]) => request.content.sound === 'hydra_water_drop.wav')).toBe(true);
+});
+
+it('preserves Android channel silence and importance when migrating the sound channel', async () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
+  jest.mocked(Notifications.getNotificationChannelAsync).mockImplementation(async (id) =>
+    id === 'hydration-reminders' ? { importance: 2, sound: null, enableVibrate: false } as any : null);
+  await NotificationManager.init();
+  expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith(
+    'hydration-reminders-water-v1', expect.objectContaining({ importance: 2, sound: null, enableVibrate: false }));
+});
+it('registers an arbitrary-amount text input action and includes the category on each reminder', async () => {
+  await NotificationManager.scheduleDailyReminders();
+  expect(Notifications.setNotificationCategoryAsync).toHaveBeenCalledWith('hydra-water-actions-v1', expect.arrayContaining([
+    expect.objectContaining({ identifier: 'hydra-water-custom', textInput: expect.objectContaining({ submitButtonTitle: 'translated:Ekle' }) }),
+    expect.objectContaining({ identifier: 'hydra-water-snooze' }),
+  ]));
+  expect(scheduled.mock.calls.every(([request]) => request.content.categoryIdentifier === 'hydra-water-actions-v1')).toBe(true);
+});
+it('imports native water/snooze actions before reconciling alarms on a cold launch', async () => {
+  jest.mocked(supportsNativeWaterActions).mockReturnValue(true);
+  jest.mocked(syncWaterWidgets).mockImplementation(async () => { mockState.consumed = mockState.dailyGoal; });
+  await NotificationManager.scheduleDailyReminders();
+  expect(syncWaterWidgets).toHaveBeenCalledTimes(1);
+  expect(scheduled.mock.calls.every(([request]) => request.content.data?.logicalDate !== getLogicalDate())).toBe(true);
+});
+it('keeps a valid snooze within the shared pending budget, but cancels it after goal completion', async () => {
+  const until = Date.now() + 15 * 60000; mockState.reminderSnoozedUntil = until;
+  const request = { identifier: 'hydra-snooze-test', content: { categoryIdentifier: 'hydra-water-actions-v1',
+    data: { type: 'reminder', logicalDate: getLogicalDate(), snoozed: true, snoozedUntil: until, waterDataEpoch: mockState.waterDataEpoch } } };
+  jest.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue([request] as any);
+  await NotificationManager.scheduleDailyReminders();
+  expect(scheduled).toHaveBeenCalledTimes(63); expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalledWith(request.identifier);
+  mockState.consumed = mockState.dailyGoal;
+  await NotificationManager.scheduleDailyReminders();
+  expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith(request.identifier);
 });

@@ -6,49 +6,25 @@ import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
 import { useGlassScrollPadding } from '../../components/ui/liquid-glass';
 import { useAppStore } from '../../store/useAppStore';
+import { useUnits } from '../../components/use-units';
 import { recordedWaterMl } from '../../core/water-plan';
+import { getLogicalDate } from '../../core/logical-date';
+import { earliestWeekOffset, goalBarHeight, localHistoryDate, trackingStartDate } from '../../core/water-history';
 
 const BAR_MAX_HEIGHT = 120;
 
 export default function AnalyticsScreen() {
   const glassBottomPadding = useGlassScrollPadding();
   const { t } = useTranslation();
-  const { history, consumed, dailyGoal } = useAppStore();
+  const units = useUnits();
+  const { history, consumed, dailyGoal, lastResetDate, trackingStartedDate } = useAppStore();
+  const todayDate = getLogicalDate();
+  const firstDate = trackingStartDate(history, lastResetDate, trackingStartedDate);
 
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
 
-  const minWeekOffset = useMemo(() => {
-    if (history.length === 0) return 0;
-    let minTimestamp = Number.POSITIVE_INFINITY;
-    for (const record of history) {
-      const recordDate = new Date(record.date);
-      if (recordDate.getTime() < minTimestamp) {
-        minTimestamp = recordDate.getTime();
-      }
-    }
-    
-    const baseDate = new Date();
-    if (baseDate.getHours() < 4) {
-      baseDate.setDate(baseDate.getDate() - 1);
-    }
-    const dayOfWeek = baseDate.getDay();
-    const distFromMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-    const currentMonday = new Date(baseDate);
-    currentMonday.setDate(baseDate.getDate() - distFromMonday);
-    currentMonday.setHours(0,0,0,0);
-    
-    const earliestDate = new Date(minTimestamp);
-    let eDay = earliestDate.getDay();
-    let eDist = eDay === 0 ? 6 : eDay - 1;
-    earliestDate.setDate(earliestDate.getDate() - eDist);
-    earliestDate.setHours(0,0,0,0);
-    
-    const diffTime = currentMonday.getTime() - earliestDate.getTime();
-    if (diffTime <= 0) return 0;
-    
-    return -Math.round(diffTime / (7 * 24 * 60 * 60 * 1000));
-  }, [history]);
+  const minWeekOffset = earliestWeekOffset(todayDate, firstDate);
 
   // Weekly data starting from Monday
   const weekData = useMemo(() => {
@@ -56,17 +32,8 @@ export default function AnalyticsScreen() {
     const result = [];
 
     // Determine the base logical date for "today"
-    const baseDate = new Date();
-    if (baseDate.getHours() < 4) {
-      baseDate.setDate(baseDate.getDate() - 1);
-    }
-    
-    const todayDateStr = (() => {
-      const y = baseDate.getFullYear();
-      const m = String(baseDate.getMonth() + 1).padStart(2, '0');
-      const d = String(baseDate.getDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
-    })();
+    const todayDateStr = todayDate;
+    const baseDate = localHistoryDate(todayDateStr);
 
     let dayOfWeek = baseDate.getDay();
     let distFromMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
@@ -100,16 +67,17 @@ export default function AnalyticsScreen() {
         goal: lastGoal,
         isToday: isToday,
         isFuture: dateStr > todayDateStr,
+        isBeforeTracking: dateStr < firstDate,
         dateStr: dateStr,
       });
     }
 
     return result;
-  }, [t, history, consumed, dailyGoal, weekOffset]);
+  }, [t, history, consumed, dailyGoal, weekOffset, todayDate, firstDate]);
 
   // Weekly stats
   const weeklyStats = useMemo(() => {
-    const elapsedDays = weekData.filter((day) => !day.isFuture);
+    const elapsedDays = weekData.filter((day) => !day.isFuture && !day.isBeforeTracking);
     const total = elapsedDays.reduce((sum, d) => sum + d.consumed, 0);
     const avg = elapsedDays.length > 0 ? Math.round(total / elapsedDays.length) : 0;
     const daysOnTarget = elapsedDays.filter(
@@ -120,8 +88,8 @@ export default function AnalyticsScreen() {
 
   const dateRangeString = useMemo(() => {
     if (weekData.length === 0) return '';
-    const monday = new Date(weekData[0].dateStr);
-    const sunday = new Date(weekData[6].dateStr);
+    const monday = localHistoryDate(weekData[0].dateStr);
+    const sunday = localHistoryDate(weekData[6].dateStr);
     
     const months = [t("Oca"), t("Şub"), t("Mar"), t("Nis"), t("May"), t("Haz"), t("Tem"), t("Ağu"), t("Eyl"), t("Eki"), t("Kas"), t("Ara")];
     
@@ -153,7 +121,7 @@ export default function AnalyticsScreen() {
         }
       }
     }),
-    [minWeekOffset]
+    [minWeekOffset, setWeekOffset, setSelectedDayIndex]
   );
 
   return (
@@ -176,6 +144,20 @@ export default function AnalyticsScreen() {
             </Text>
             <Text style={styles.dateRangeText}>{dateRangeString}</Text>
           </View>
+          <View style={styles.weekNavigation}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Önceki hafta')}
+              accessibilityState={{ disabled: weekOffset <= minWeekOffset }} disabled={weekOffset <= minWeekOffset}
+              onPress={() => { setWeekOffset(offset => Math.max(minWeekOffset, offset - 1)); setSelectedDayIndex(null); }}
+              style={[styles.weekButton, weekOffset <= minWeekOffset && styles.weekButtonDisabled]}>
+              <Text style={styles.weekButtonText}>‹</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Sonraki hafta')}
+              accessibilityState={{ disabled: weekOffset >= 0 }} disabled={weekOffset >= 0}
+              onPress={() => { setWeekOffset(offset => Math.min(0, offset + 1)); setSelectedDayIndex(null); }}
+              style={[styles.weekButton, weekOffset >= 0 && styles.weekButtonDisabled]}>
+              <Text style={styles.weekButtonText}>›</Text>
+            </Pressable>
+          </View>
         </View>
         <View style={styles.chart} {...panResponder.panHandlers}>
           <View style={styles.barsArea}>
@@ -183,24 +165,23 @@ export default function AnalyticsScreen() {
 
             
             {weekData.map((day, i) => {
-              const barHeight = day.isFuture
-                ? 0
-                : Math.min(
-                    Math.max(day.consumed / Math.max(...weekData.map(item => item.consumed), 1) * BAR_MAX_HEIGHT, 4),
-                    BAR_MAX_HEIGHT
-                  );
+              const barHeight = day.isFuture || day.isBeforeTracking ? 0
+                : goalBarHeight(day.consumed, day.goal, BAR_MAX_HEIGHT);
               const hitGoal = day.goal > 0 && day.consumed >= day.goal;
 
               return (
                 <Pressable 
                   key={i} 
                   style={styles.barColumn}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${day.day}: ${units.waterText(day.consumed)} / ${units.waterText(day.goal)}`}
+                  disabled={day.isFuture || day.isBeforeTracking}
                   onPress={() => setSelectedDayIndex(selectedDayIndex === i ? null : i)}
                 >
                   <View style={styles.barWrapper}>
                     {selectedDayIndex === i && (
                       <View style={styles.tooltip}>
-                        <Text style={styles.tooltipText}>{day.consumed}ml</Text>
+                        <Text style={styles.tooltipText}>{day.goal > 0 ? `${units.waterNumber(day.consumed)} / ${units.waterText(day.goal)}` : units.waterText(day.consumed)}</Text>
                         <View style={styles.tooltipArrow} />
                       </View>
                     )}
@@ -238,12 +219,12 @@ export default function AnalyticsScreen() {
       <View style={styles.statsGrid}>
         <View style={styles.statCard}>
           <Text style={styles.statValue}>
-            {(weeklyStats.total / 1000).toFixed(1)}L
+            {units.water === 'ml' ? (weeklyStats.total / 1000).toFixed(1) + ' L' : units.waterText(weeklyStats.total)}
           </Text>
           <Text style={styles.statLabel}>{t("Bu haftaki toplam")}</Text>
         </View>
         <View style={styles.statCard}>
-          <Text style={styles.statValue}>{weeklyStats.avg} ml</Text>
+          <Text style={styles.statValue}>{units.waterText(weeklyStats.avg)}</Text>
           <Text style={styles.statLabel}>{t("Günlük ortalama")}</Text>
         </View>
         <View style={styles.statCard}>
@@ -343,6 +324,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: spacing.lg,
   },
+  weekNavigation: { flexDirection: 'row', gap: spacing.xs },
+  weekButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.surface },
+  weekButtonDisabled: { opacity: 0.3 },
+  weekButtonText: { color: colors.primary, fontSize: 28 },
   sectionLabel: {
     fontFamily: typography.family.primary,
     fontSize: 11,

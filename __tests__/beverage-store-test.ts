@@ -159,6 +159,27 @@ it('persists v5 without crediting drinks again on rehydration',async()=>{
   useAppStore.setState({consumed:0});await zustandStorage.setItem('hydra-app-storage',JSON.stringify(saved));await useAppStore.persist.rehydrate();
   expect(useAppStore.getState().consumed).toBe(700);
 });
+const appleAttribution = { markURL: 'https://weatherkit.apple.com/assets/branding/en/Apple_Weather_mark_Dark.svg',
+  legalPageURL: 'https://weatherkit.apple.com/legal-attribution.html' };
+it('clears legacy weather cache on rehydration while keeping water, location choice and streaks', async () => {
+  adultProfile(); useAppStore.getState().addWater(700);
+  useAppStore.setState({ weatherTemp: 35, weatherHumidity: 85, weatherUpdatedAt: Date.now(),
+    locationMode: 'manual', longestStreak: 8 });
+  await flushAppStore(); await useAppStore.persist.rehydrate();
+  expect(useAppStore.getState()).toMatchObject({ consumed: 700, locationMode: 'manual', longestStreak: 8,
+    weatherTemp: null, weatherHumidity: null, weatherUpdatedAt: null, weatherAttribution: null });
+});
+it('retains valid Apple weather with attribution and clears it on reset or city change', async () => {
+  useAppStore.getState().applyLocationWeather({ location: { latitude: 40.1956, longitude: 29.0623, accuracy: null, observedAt: Date.now() },
+    city: 'Bursa', temperature: 35, humidity: 85, apparentTemperature: 42, attribution: appleAttribution });
+  await flushAppStore(); await useAppStore.persist.rehydrate();
+  expect(useAppStore.getState()).toMatchObject({ weatherTemp: 35, weatherProvider: 'apple-weather',
+    weatherAttribution: appleAttribution, lastLocation: { latitude: 40.196, longitude: 29.062 } });
+  useAppStore.getState().updateProfile({ city: 'London' });
+  expect(useAppStore.getState()).toMatchObject({ weatherTemp: null, weatherAttribution: null, lastLocation: null });
+  useAppStore.getState().resetAll();
+  expect(useAppStore.getState()).toMatchObject({ weatherProvider: null, weatherAttribution: null });
+});
 it('archives the old day before changing target and retains legacy context',()=>{
   useAppStore.setState({lastResetDate:previousDate(),consumed:700,todayLogs:[{id:'w',amount:700,timestamp:1}],todayBeverageLogs:[drink],
     legacyFluidDay:{date:previousDate(),consumed:2940,goal:2000,baseGoal:2000}});

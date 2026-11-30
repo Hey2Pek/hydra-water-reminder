@@ -1,20 +1,25 @@
 import { useTranslation, useLanguageStore } from "../../i18n";
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CaretRight } from 'phosphor-react-native';
 import Constants from 'expo-constants';
 import { useDurableSave } from '../../components/use-durable-save';
 import { WeatherAttribution } from '../../components/weather-attribution';
+import { SettingsSheet } from '../../components/settings-sheet';
+import { TimePartInput } from '../../components/time-part-input';
+import { formatTimePart } from '../../core/time-input';
+import { useUnits } from '../../components/use-units';
+import { bodyDraft, metricBodyInput } from '../../core/units';
+import { ClockTimeInput } from '../../components/clock-time-input';
 import {
   View, Text, StyleSheet, ScrollView,
-  TouchableOpacity, Switch, Alert, Modal,
-  TextInput, TouchableWithoutFeedback,
-  Animated, PanResponder, Dimensions, ActivityIndicator,
+  TouchableOpacity, Switch, Alert,
+  TextInput, Keyboard, ActivityIndicator,
   Linking,
 } from 'react-native';
 import { colors } from '../../design-system/theme/colors';
 import { typography } from '../../design-system/theme/typography';
 import { spacing } from '../../design-system/theme/spacing';
-import { AdaptiveGlassSurface, useLiquidGlass, useGlassScrollPadding } from '../../components/ui/liquid-glass';
+import { useGlassScrollPadding } from '../../components/ui/liquid-glass';
 import { useAppStore, flushAppStore, Gender, ActivityLevel, NotificationFrequency } from '../../store/useAppStore';
 import { useRouter } from 'expo-router';
 import { validatePhysicalProfile } from '../../core/profile-validation';
@@ -65,15 +70,15 @@ const popularCities = [
 ];
 
 export default function SettingsScreen() {
-  const glass = useLiquidGlass();
   const glassBottomPadding = useGlassScrollPadding();
   const { t, language } = useTranslation();
   const router = useRouter();
+  const units = useUnits();
   const languagePreference = useLanguageStore((state) => state.preference);
   const {
     userProfile, dailyGoal, baseGoal, focusModeEnabled, toggleFocusMode,
     notificationsEnabled, setNotificationsEnabled,
-    notificationFrequency, customNotificationInterval, setNotificationFrequency,
+    notificationFrequency, customNotificationInterval, setNotificationFrequency, weekendReminderSchedule,
     resetAll, updateProfile,
     todayExerciseLogs,
     locationMode,
@@ -99,60 +104,33 @@ export default function SettingsScreen() {
     } finally { setNotificationBusy(false); }
   };
 
-  // ─── Swipe-down-to-close ────────────────────────
-  const [panY] = useState(() => new Animated.Value(0));
-  const [panResponder] = useState(() =>
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_, gs) => gs.dy > 5,
-      onPanResponderMove: (_, gs) => {
-        if (gs.dy > 0) {
-          panY.setValue(gs.dy);
-        }
-      },
-      onPanResponderRelease: (_, gs) => {
-        if (gs.dy > 100 || gs.vy > 0.5) {
-          // Yeterince aşağı sürüklendi → kapat
-          Animated.timing(panY, {
-            toValue: Dimensions.get('window').height,
-            duration: 250,
-            useNativeDriver: true,
-          }).start(() => {
-            setActiveModal(null);
-            panY.setValue(0);
-          });
-        } else {
-          // Geri döndür
-          Animated.spring(panY, {
-            toValue: 0,
-            useNativeDriver: true,
-            bounciness: 8,
-          }).start();
-        }
-      },
-    })
-  );
-
   // ─── Time validation helpers ───────────────────────
-  const clampHour = (val: string): string => {
-    const n = parseInt(val, 10);
-    if (isNaN(n)) return '00';
-    return String(Math.min(23, Math.max(0, n))).padStart(2, '0');
-  };
-  const clampMin = (val: string): string => {
-    const n = parseInt(val, 10);
-    if (isNaN(n)) return '00';
-    return String(Math.min(59, Math.max(0, n))).padStart(2, '0');
-  };
+  const clampHour = (val: string) => formatTimePart(val, 'hour');
+  const clampMin = (val: string) => formatTimePart(val, 'minute');
 
   // ─── Form state ───────────────────────────────────
   const [editAge, setEditAge] = useState('');
   const [editWeight, setEditWeight] = useState('');
   const [editHeight, setEditHeight] = useState('');
+  const [editHeightInches, setEditHeightInches] = useState('');
   const [editGender, setEditGender] = useState<Gender | null>(null);
   const [profileSaveAttempted, setProfileSaveAttempted] = useState(false);
+  const [canonicalProfileDraft, setCanonicalProfileDraft] = useState({ weight: userProfile.weight, height: userProfile.height });
+  const previousBodyUnit = useRef(units.body);
+  useEffect(() => {
+    if (previousBodyUnit.current === units.body) return;
+    if (activeModal === 'editProfile') {
+      const metric = metricBodyInput(editWeight, editHeight, editHeightInches, previousBodyUnit.current === 'imperial', canonicalProfileDraft);
+      const converted = bodyDraft(metric.weight ? Number(metric.weight) : null, metric.height ? Number(metric.height) : null, units.body === 'imperial');
+      if (metric.weight !== 'invalid') setEditWeight(converted.weight);
+      if (metric.height !== 'invalid') { setEditHeight(converted.height); setEditHeightInches(converted.inches); }
+      setCanonicalProfileDraft(previous => ({ weight: metric.weight === 'invalid' ? previous.weight : metric.weight ? Number(metric.weight) : null,
+        height: metric.height === 'invalid' ? previous.height : metric.height ? Number(metric.height) : null }));
+    }
+    previousBodyUnit.current = units.body;
+  }, [units.body, activeModal, editWeight, editHeight, editHeightInches, canonicalProfileDraft]);
   const physicalValidation = validatePhysicalProfile({
-    age: editAge, weight: editWeight, height: editHeight, gender: editGender,
+    age: editAge, ...metricBodyInput(editWeight, editHeight, editHeightInches, units.body === 'imperial', canonicalProfileDraft), gender: editGender,
   });
   
   const [editActivity, setEditActivity] = useState<ActivityLevel>('moderate');
@@ -171,19 +149,21 @@ export default function SettingsScreen() {
   const [editCustomHour, setEditCustomHour] = useState('01');
   const [editCustomMin, setEditCustomMin] = useState('30');
 
-  const closeModal = () => {
-    panY.setValue(0);
+  const closeModal = useCallback(() => {
+    Keyboard.dismiss();
     setActiveModal(null);
-  };
+  }, []);
 
   const openEditProfile = () => {
     setProfileSaveAttempted(false);
     // Populate physical only
     setEditAge(userProfile.age?.toString() ?? '');
-    setEditWeight(userProfile.weight?.toString() ?? '');
-    setEditHeight(userProfile.height?.toString() ?? '');
+    const draft = bodyDraft(userProfile.weight, userProfile.height, units.body === 'imperial');
+    setCanonicalProfileDraft({ weight: userProfile.weight, height: userProfile.height });
+    setEditWeight(draft.weight);
+    setEditHeight(draft.height);
+    setEditHeightInches(draft.inches);
     setEditGender(userProfile.gender);
-    panY.setValue(0);
     setActiveModal('editProfile');
   };
 
@@ -202,7 +182,6 @@ export default function SettingsScreen() {
     const [bH, bM] = (userProfile.bedTime || '23:00').split(':');
     setWakeHour(wH); setWakeMin(wM);
     setBedHour(bH); setBedMin(bM);
-    panY.setValue(0);
     setActiveModal('editLifestyle');
   };
 
@@ -214,7 +193,6 @@ export default function SettingsScreen() {
     setEditCustomHour(String(h).padStart(2, '0'));
     setEditCustomMin(String(m).padStart(2, '0'));
 
-    panY.setValue(0);
     setActiveModal('editFrequency');
   };
 
@@ -370,6 +348,11 @@ export default function SettingsScreen() {
       </View>
 
       {/* Profile Section */}
+      <View style={styles.section}><View style={styles.card}>
+        <TouchableOpacity testID="units-settings-row" accessibilityRole="button" style={styles.settingRow} onPress={() => router.push('/units')}>
+          <Text style={styles.settingLabel}>{t('Birimler ve saat')}</Text><Text style={styles.editArrow}>›</Text>
+        </TouchableOpacity>
+      </View></View>
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionLabel}>{t("PROFİL")}</Text>
@@ -380,8 +363,8 @@ export default function SettingsScreen() {
         <View style={styles.card}>
           <SettingRow label={t("Cinsiyet")} value={userProfile.gender === 'male' ? t("Erkek") : userProfile.gender === 'female' ? t("Kadın") : userProfile.gender === 'other' ? t("Diğer") : '—'} />
           <SettingRow label={t("Yaş")} value={userProfile.age ? t("{0} yaş", { 0: userProfile.age }) : '—'} />
-          <SettingRow label={t("Kilo")} value={userProfile.weight ? `${userProfile.weight} kg` : '—'} />
-          <SettingRow label={t("Boy")} value={userProfile.height ? `${userProfile.height} cm` : '—'} />
+          <SettingRow label={t("Kilo")} value={userProfile.weight ? units.weightText(userProfile.weight) : '—'} />
+          <SettingRow label={t("Boy")} value={userProfile.height ? units.heightText(userProfile.height) : '—'} />
         </View>
       </View>
 
@@ -397,7 +380,7 @@ export default function SettingsScreen() {
           <SettingRow label={t("Aktivite Seviyesi")} value={activityLabels[userProfile.activityLevel] ?? '—'} />
 
 
-          <SettingRow label={t("Uyku")} value={`${userProfile.wakeUpTime} — ${userProfile.bedTime}`} />
+          <SettingRow label={t("Uyku")} value={`${units.clockText(userProfile.wakeUpTime)} — ${units.clockText(userProfile.bedTime)}`} />
         </View>
       </View>
 
@@ -413,7 +396,7 @@ export default function SettingsScreen() {
           {weatherTemp !== null && (
             <SettingRow
               label={t("Güncel Hava")}
-              value={t("{0}° · hissedilen {1}° · %{2}", { 0: weatherTemp, 1: weatherApparentTemp ?? weatherTemp, 2: weatherHumidity ?? 0 })}
+              value={t('{0} · hissedilen {1} · %{2}', { 0: units.temperatureText(weatherTemp), 1: units.temperatureText(weatherApparentTemp ?? weatherTemp), 2: weatherHumidity ?? 0 })}
             />
           )}
           {weatherTemp !== null && <View style={{ paddingHorizontal: spacing.md }}><WeatherAttribution /></View>}
@@ -446,8 +429,8 @@ export default function SettingsScreen() {
       <View style={styles.section}>
         <Text style={styles.sectionLabel}>{t("HİDRASYON")}</Text>
         <View style={styles.card}>
-          <SettingRow label={t("Günlük Su Hedefi")} value={dailyGoal > 0 ? `${dailyGoal} ml` : t("Hedefsiz izleme")} />
-          {dailyGoal > baseGoal && <Text style={{ paddingHorizontal: spacing.md, paddingBottom: spacing.sm, color: colors.textSecondary }}>{t('+{0} ml egzersiz', { 0: dailyGoal - baseGoal })}</Text>}
+          <SettingRow label={t("Günlük Su Hedefi")} value={dailyGoal > 0 ? units.waterText(dailyGoal) : t("Hedefsiz izleme")} />
+          {dailyGoal > baseGoal && <Text style={{ paddingHorizontal: spacing.md, paddingBottom: spacing.sm, color: colors.textSecondary }}>{t('+{0} egzersiz', { 0: units.waterText(dailyGoal - baseGoal) })}</Text>}
           <TouchableOpacity style={styles.settingRow} onPress={() => router.push('/water-goal')}>
             <Text style={styles.settingLabel}>{t("Hedefi Düzenle")}</Text><Text style={styles.editArrow}>›</Text>
           </TouchableOpacity>
@@ -494,6 +477,13 @@ export default function SettingsScreen() {
             </View>
             <Text style={[styles.editArrow, { opacity: notificationsEnabled ? 1 : 0.5 }]}>›</Text>
           </TouchableOpacity>
+          <TouchableOpacity style={styles.settingRow} onPress={() => router.push('/weekend-reminders')} activeOpacity={0.7}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.settingLabel}>{t('Hafta sonu düzeni')}</Text>
+              <Text style={styles.settingHint}>{t(weekendReminderSchedule?.enabled ? 'Cumartesi ve pazar farklı' : 'Her gün aynı düzen')}</Text>
+            </View>
+            <Text style={styles.editArrow}>›</Text>
+          </TouchableOpacity>
           <View style={[styles.settingRow, { borderBottomWidth: 0 }]}>
             <View style={{ flex: 1 }}>
               <Text style={styles.settingLabel}>{t("Odaklanma Modu")}</Text>
@@ -523,21 +513,11 @@ export default function SettingsScreen() {
       {(profileSave.failed || frequencySave.failed || saveError) && <Text accessibilityRole="alert" style={styles.profileError}>{t('Kaydedilemedi. Tekrar deneyin.')}</Text>}
       <Text style={styles.version}>Hydra v{Constants.expoConfig?.version ?? '1.1.1'}</Text>
 
-      <Modal
+      <SettingsSheet
         visible={activeModal === 'editProfile'}
-        transparent
-        animationType="slide"
-        onRequestClose={closeModal}
+        onClose={closeModal}
+        style={styles.modalSheet}
       >
-        <View style={[styles.modalOverlay, glass && { backgroundColor: colors.glassOverlay }]}>
-          <TouchableWithoutFeedback onPress={closeModal}>
-            <View style={{ flex: 1 }} />
-          </TouchableWithoutFeedback>
-          <Animated.View style={[styles.modalSheet, glass && { backgroundColor: 'transparent', borderWidth: 0 }, { transform: [{ translateY: panY }] }]}>
-            {glass && <AdaptiveGlassSurface pointerEvents="none" style={[StyleSheet.absoluteFill, { borderTopLeftRadius: 28, borderTopRightRadius: 28 }]} />}
-            <View {...panResponder.panHandlers} style={styles.modalHandleArea}>
-              <View style={styles.modalHandle} />
-            </View>
             <Text style={styles.modalTitle}>{t("Fiziksel Bilgiler")}</Text>
 
             <ScrollView showsVerticalScrollIndicator={false} style={{ marginTop: spacing.md }} contentContainerStyle={{ paddingBottom: 20 }}>
@@ -563,16 +543,17 @@ export default function SettingsScreen() {
                   <TextInput style={styles.fieldInput} value={editAge} onChangeText={setEditAge} maxLength={3} keyboardType="number-pad" placeholder="—" placeholderTextColor={colors.textTertiary} />
                 </View>
                 <View style={styles.fieldCol}>
-                  <Text style={styles.fieldLabel}>{t("KİLO (kg)")}</Text>
-                  <TextInput style={styles.fieldInput} value={editWeight} onChangeText={setEditWeight} maxLength={6} keyboardType="decimal-pad" placeholder="—" placeholderTextColor={colors.textTertiary} />
+                  <Text style={styles.fieldLabel}>{t('Kilo')} ({units.body === 'imperial' ? 'lb' : 'kg'})</Text>
+                  <TextInput style={styles.fieldInput} value={editWeight} onChangeText={setEditWeight} maxLength={7} keyboardType="decimal-pad" placeholder="—" placeholderTextColor={colors.textTertiary} />
                 </View>
                 <View style={styles.fieldCol}>
-                  <Text style={styles.fieldLabel}>{t("BOY (cm)")}</Text>
+                  <Text style={styles.fieldLabel}>{t('Boy')} ({units.body === 'imperial' ? 'ft' : 'cm'})</Text>
                   <TextInput style={styles.fieldInput} value={editHeight} onChangeText={setEditHeight} maxLength={3} keyboardType="number-pad" placeholder="—" placeholderTextColor={colors.textTertiary} />
+                  {units.body === 'imperial' && <><Text style={styles.fieldLabel}>in</Text><TextInput accessibilityLabel={t('Boy (in)')} style={styles.fieldInput} value={editHeightInches} onChangeText={setEditHeightInches} maxLength={2} keyboardType="number-pad" placeholder="0" placeholderTextColor={colors.textTertiary} /></>}
                 </View>
               </View>
             {profileSaveAttempted && Object.entries(physicalValidation.errors).map(([field, message]) =>
-              message ? <Text key={field} accessibilityRole="alert" style={styles.profileError}>{t(message)}</Text> : null
+              message ? <Text key={field} accessibilityRole="alert" style={styles.profileError}>{t(units.body === 'imperial' && field === 'weight' ? 'Geçerli bir kilo girin (lb).' : units.body === 'imperial' && field === 'height' ? 'Boyu ft ve 0–11 in olarak girin.' : message)}</Text> : null
             )}
             </ScrollView>
 
@@ -586,28 +567,16 @@ export default function SettingsScreen() {
                 <Text style={styles.saveButtonText}>{t("Değişiklikleri Kaydet")}</Text>
               </TouchableOpacity>
             </View>
-          </Animated.View>
-        </View>
-      </Modal>
+      </SettingsSheet>
 
       {/* ═══════════════════════════════════════════════════════════
           EDIT LIFESTYLE MODAL
           ═══════════════════════════════════════════════════════════ */}
-      <Modal
+      <SettingsSheet
         visible={activeModal === 'editLifestyle'}
-        transparent
-        animationType="slide"
-        onRequestClose={closeModal}
+        onClose={closeModal}
+        style={styles.modalSheetFullscreen}
       >
-        <View style={[styles.modalOverlay, glass && { backgroundColor: colors.glassOverlay }]}>
-          <TouchableWithoutFeedback onPress={closeModal}>
-            <View style={{ flex: 0.1 }} />
-          </TouchableWithoutFeedback>
-          <Animated.View style={[styles.modalSheetFullscreen, glass && { backgroundColor: 'transparent', borderWidth: 0 }, { transform: [{ translateY: panY }] }]}>
-            {glass && <AdaptiveGlassSurface pointerEvents="none" style={[StyleSheet.absoluteFill, { borderTopLeftRadius: 28, borderTopRightRadius: 28 }]} />}
-            <View {...panResponder.panHandlers} style={styles.modalHandleArea}>
-              <View style={styles.modalHandle} />
-            </View>
             <Text style={styles.modalTitle}>{t("Yaşam Tarzı")}</Text>
 
             <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1, marginTop: spacing.md }} contentContainerStyle={{ paddingBottom: 20 }} nestedScrollEnabled>
@@ -635,56 +604,12 @@ export default function SettingsScreen() {
               <View style={styles.timeInputRow}>
                 <View style={styles.timeInputCol}>
                   <Text style={styles.fieldLabel}>{t("☀️ UYANMA SAATİ")}</Text>
-                  <View style={styles.timeCombo}>
-                    <TextInput
-                      style={styles.timeInput}
-                      value={wakeHour}
-                      onChangeText={(t) => setWakeHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                      onBlur={() => setWakeHour(clampHour(wakeHour))}
-                      placeholder="07"
-                      placeholderTextColor={colors.textTertiary}
-                      keyboardType="number-pad"
-                      maxLength={2}
-                    />
-                    <Text style={styles.timeColon}>:</Text>
-                    <TextInput
-                      style={styles.timeInput}
-                      value={wakeMin}
-                      onChangeText={(t) => setWakeMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                      onBlur={() => setWakeMin(clampMin(wakeMin))}
-                      placeholder="00"
-                      placeholderTextColor={colors.textTertiary}
-                      keyboardType="number-pad"
-                      maxLength={2}
-                    />
-                  </View>
+<ClockTimeInput hour={wakeHour} minute={wakeMin} setHour={setWakeHour} setMinute={setWakeMin} label={t('Uyanma saati')} inputStyle={styles.timeInput} />
                 </View>
                 <Text style={styles.timeSeparator}>→</Text>
                 <View style={styles.timeInputCol}>
                   <Text style={styles.fieldLabel}>{t("🌙 YATMA SAATİ")}</Text>
-                  <View style={styles.timeCombo}>
-                    <TextInput
-                      style={styles.timeInput}
-                      value={bedHour}
-                      onChangeText={(t) => setBedHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                      onBlur={() => setBedHour(clampHour(bedHour))}
-                      placeholder="23"
-                      placeholderTextColor={colors.textTertiary}
-                      keyboardType="number-pad"
-                      maxLength={2}
-                    />
-                    <Text style={styles.timeColon}>:</Text>
-                    <TextInput
-                      style={styles.timeInput}
-                      value={bedMin}
-                      onChangeText={(t) => setBedMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                      onBlur={() => setBedMin(clampMin(bedMin))}
-                      placeholder="00"
-                      placeholderTextColor={colors.textTertiary}
-                      keyboardType="number-pad"
-                      maxLength={2}
-                    />
-                  </View>
+<ClockTimeInput hour={bedHour} minute={bedMin} setHour={setBedHour} setMinute={setBedMin} label={t('Yatma saati')} inputStyle={styles.timeInput} />
                 </View>
               </View>
 
@@ -725,26 +650,14 @@ export default function SettingsScreen() {
                 <Text style={styles.saveButtonText}>{t("Değişiklikleri Kaydet")}</Text>
               </TouchableOpacity>
             </View>
-          </Animated.View>
-        </View>
-      </Modal>
+      </SettingsSheet>
 
       {/* Edit Frequency Modal */}
-      <Modal
+      <SettingsSheet
         visible={activeModal === 'editFrequency'}
-        transparent
-        animationType="slide"
-        onRequestClose={closeModal}
+        onClose={closeModal}
+        style={styles.modalSheet}
       >
-        <View style={[styles.modalOverlay, glass && { backgroundColor: colors.glassOverlay }]}>
-          <TouchableWithoutFeedback onPress={closeModal}>
-            <View style={{ flex: 1 }} />
-          </TouchableWithoutFeedback>
-          <Animated.View style={[styles.modalSheet, glass && { backgroundColor: 'transparent', borderWidth: 0 }, { transform: [{ translateY: panY }] }]}>
-            {glass && <AdaptiveGlassSurface pointerEvents="none" style={[StyleSheet.absoluteFill, { borderTopLeftRadius: 28, borderTopRightRadius: 28 }]} />}
-            <View {...panResponder.panHandlers} style={styles.modalHandleArea}>
-              <View style={styles.modalHandle} />
-            </View>
             <Text style={styles.modalTitle}>{t("Bildirim Sıklığı")}</Text>
 
             <View style={{ marginTop: spacing.md }}>
@@ -785,26 +698,24 @@ export default function SettingsScreen() {
                 <View style={[styles.timeInputRow, { marginTop: spacing.sm, backgroundColor: colors.background, padding: spacing.md, borderRadius: 12, alignItems: 'center' }]}>
                   <Text style={[styles.fieldLabel, { marginBottom: 0, flex: 1 }]}>{t("SAAT ARALIĞI:")}</Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
-                    <TextInput
+                    <TimePartInput
                       style={[styles.timeInput, { width: 50, paddingVertical: 10, fontSize: 18 }]}
                       value={editCustomHour}
-                      onChangeText={(t) => setEditCustomHour(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                      onBlur={() => setEditCustomHour(clampHour(editCustomHour))}
+                      part="hour"
+                      onChangeValue={setEditCustomHour}
+                      accessibilityLabel={t('Hatırlatma aralığı') + ' · ' + t('Saat')}
                       placeholder="01"
                       placeholderTextColor={colors.textTertiary}
-                      keyboardType="number-pad"
-                      maxLength={2}
                     />
                     <Text style={styles.timeColon}>:</Text>
-                    <TextInput
+                    <TimePartInput
                       style={[styles.timeInput, { width: 50, paddingVertical: 10, fontSize: 18 }]}
                       value={editCustomMin}
-                      onChangeText={(t) => setEditCustomMin(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                      onBlur={() => setEditCustomMin(clampMin(editCustomMin))}
+                      part="minute"
+                      onChangeValue={setEditCustomMin}
+                      accessibilityLabel={t('Hatırlatma aralığı') + ' · ' + t('Dakika')}
                       placeholder="30"
                       placeholderTextColor={colors.textTertiary}
-                      keyboardType="number-pad"
-                      maxLength={2}
                     />
                   </View>
                 </View>
@@ -820,9 +731,7 @@ export default function SettingsScreen() {
                 <Text style={styles.saveButtonText}>{t("Kaydet")}</Text>
               </TouchableOpacity>
             </View>
-          </Animated.View>
-        </View>
-      </Modal>
+      </SettingsSheet>
 
     </ScrollView>
   );
@@ -875,11 +784,8 @@ const styles = StyleSheet.create({
   version: { fontFamily: typography.family.primary, fontSize: typography.sizes.caption, color: colors.textTertiary, textAlign: 'center', marginTop: spacing.md },
 
   // Modal Base
-  modalOverlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
   modalSheet: { backgroundColor: colors.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: spacing.lg, paddingBottom: spacing.xxl, maxHeight: '60%', borderWidth: 1, borderColor: colors.border },
   modalSheetFullscreen: { backgroundColor: colors.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: spacing.lg, paddingBottom: spacing.xxl, height: '90%', borderWidth: 1, borderColor: colors.border },
-  modalHandleArea: { paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
-  modalHandle: { width: 40, height: 5, borderRadius: 3, backgroundColor: colors.surfaceHighlight, alignSelf: 'center' },
   modalTitle: { fontFamily: typography.family.heading, fontSize: typography.sizes.h3, color: colors.textPrimary, fontWeight: typography.weights.semiBold as any, letterSpacing: -0.3, textAlign: 'center' },
   modalButtons: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg },
   cancelButton: { flex: 1, borderRadius: 14, height: 52, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0, 0, 0, 0.02)', borderWidth: 1, borderColor: 'rgba(0, 0, 0, 0.06)' },
