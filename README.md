@@ -1,44 +1,74 @@
-# Hydra
+<div align="center">
 
-Hydra, Türkçe/İngilizce bir **su takip ve hatırlatma uygulamasıdır**. Yalnızca sade su kaydedilir. Kullanıcının seçtiği su hedefi bir alışkanlık hedefidir; kişisel tıbbi ihtiyaç veya hidrasyon ölçümü değildir.
+<img src="assets/branding/hydra-icon.png" width="96" alt="Hydra icon" />
 
-## Davranış
+# Hydra: Water Reminder
 
-- Ana ekranda içilen su, seçilen hedef ve bugünkü su kayıtları bulunur. Kahve, alkol ve diğer içecekler için yeni kayıt ekranı yoktur.
-- İlk açılışta fiziksel bilgiler, günlük aktivite ve uyku düzeni ile değiştirilebilir bir başlangıç hedefi oluşturulur; bildirim izni isteğe bağlıdır.
-- Yetişkin profil hesabı geri getirildi: kilo × 30 ml, 50 ml’ye yuvarlama, demografik alt sınır ve 3500 ml baz üst sınırı; günlük aktivite için 0–450 ml ürün payı. Bu doğrulanmış kesin sade su ihtiyacı değil, ürün tahminidir. 18 yaş altı ve gebelik/emzirme için bu yetişkin formülü kullanılmaz; hedef sağlık uzmanıyla belirlenebilir. Sağlık uzmanının önerisi veya sıvı kısıtlaması önceliklidir.
-- Egzersiz kaydı kısa öneriler ve uygun yetişkin profillerinde isteğe bağlı bir hedef artışı tahmini sunar. “Hedefime ekle” varsayılan kapalıdır; yalnızca onaylanan miktar bugüne eklenir. Kesin ter kaybı veya zorunlu içme borcu hesaplanmaz. Model: [EXERCISE_WATER_PLAN.md](docs/EXERCISE_WATER_PLAN.md).
-- İsteğe bağlı konum, uygulama kullanılırken hava bilgisi ve sıcak hava uyarısı sağlar. Nem/sıcaklıktan kesin su ihtiyacı türetilmez; arka plan seyahat takibi yoktur.
-- Bildirimler su kayıtları ve seçilen hedefe göre planlanır; hedef tamamlandığında o gün durur. Kaçırılan miktarlar son saatlere sıkıştırılmaz.
-- Depolama v3 geçişinde eski içecek kayıtları silinmez. Eski sıvı toplamı ayrı saklanır; ana ekrana yalnızca bilinen su kayıtları sayılır. Seriler ve analizler su-only verilerle değerlendirilir.
-- Mantıksal gün 04:00'te değişir; geçmiş son 30 kayıtlı günü saklar (30 takvim günü değil). Seyrek kullanımda daha eski kayıtlar korunabilir.
-- Hedefsiz takipte de nötr su hatırlatmaları açılabilir. En fazla 64 yaklaşan bildirim / 7 günlük kuyruk uygulama kullanıldıkça yenilenir; uzun süre açılmazsa sona erebilir.
-- Kayıt okuma hatasında veriler sıfırlanmaz; yazma hatasında uyarı ve tekrar deneme sunulur.
-- Cihaz dili Türkçeyse Türkçe, değilse İngilizce varsayılır. Ayarlardan bağımsız dil seçilebilir.
-- Desteklenen iOS cihazlarında yerel Liquid Glass, diğer cihazlarda veya azaltılmış saydamlıkta okunaklı düz yüzeyler kullanılır. Logo ve mevcut gezinme ikonları korunur.
+A bilingual (English / Turkish) water-intake tracker with smart reminders, built with React Native and Expo.
 
-## Teknoloji ve geliştirme
+[![App Store](https://img.shields.io/badge/App_Store-Download-0D96F6?logo=apple&logoColor=white)](https://apps.apple.com/tr/app/hydra/id6776209975)
+![Expo](https://img.shields.io/badge/Expo_SDK_56-000020?logo=expo&logoColor=white)
+![React Native](https://img.shields.io/badge/React_Native_0.85-20232A?logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 
-Expo SDK 56, React Native 0.85, React 19, Expo Router, Zustand, AsyncStorage, Expo Notifications, Open-Meteo ve Expo UI kullanılır. Android/iOS uygulama kimliği mevcut mağaza kaydıyla eşleşen `com.emirhanguler.hydra` olarak korunur.
+</div>
+
+## Features
+
+- **Personal daily goal:** onboarding builds an editable starting goal from body weight, daily activity and sleep schedule.
+- **Quick logging:** one-tap 100 / 250 / 500 ml presets plus custom amounts.
+- **Smart reminders:** local notifications planned around the day's intake and goal; they stop once the goal is reached and never pile missed amounts into the last hours.
+- **Exercise logging:** optional, user-confirmed goal increase after workouts.
+- **Weather awareness:** optional location for current weather and hot-weather tips (Open-Meteo); no background tracking.
+- **Streaks and analytics:** weekly progress and 3, 7, 14 and 30-day streak badges.
+- **Privacy first:** no account and no backend; all data stays on the device.
+- **Native look:** Liquid Glass surfaces on supported iOS devices, with readable fallbacks elsewhere.
+
+## Tech stack
+
+| Area | Tools |
+| --- | --- |
+| App | Expo SDK 56, React Native 0.85, React 19, Expo Router |
+| State and storage | Zustand, AsyncStorage (versioned migrations) |
+| Platform | Expo Notifications, Expo Location, Expo UI, home-screen widgets |
+| Data | Open-Meteo weather API |
+| Quality | TypeScript, ESLint, Jest |
+
+## Project structure
+
+```
+src/
+  app/            Expo Router screens (onboarding, tabs, modals)
+  components/     Reusable UI components
+  core/           Notifications, weather, location and privacy logic
+  store/          Zustand store and storage migrations
+  i18n/           English and Turkish translations
+  design-system/  Theme tokens
+__tests__/        Unit and UI tests
+```
+
+## Running locally
 
 ```sh
 npm ci
-npm start
-```
-
-```sh
+npm start          # Expo dev server
 npm run typecheck
 npm run lint
 npm test
-npx expo-doctor
 ```
 
-Native modül veya izin değişiklikleri yeni native build gerektirir; yalnızca JavaScript yenilemek yeterli değildir.
+Native module or permission changes require a new native build.
 
-## Yayınlama
+## Documentation
 
-[iOS build ve TestFlight rehberi](docs/RELEASING.md). Production profili mağaza dağıtımı ve uzaktan otomatik build numarası artırma kullanır. Kaynak kodunu pushlamak build başlatmaz veya App Store'da yayınlamaz.
+- [Exercise water plan](docs/EXERCISE_WATER_PLAN.md)
+- [Release guide](docs/RELEASING.md)
+- [Detailed behaviour notes (Turkish)](docs/README.tr.md)
 
-## Gizli bilgiler
+## Disclaimer
 
-Token, Apple imzalama anahtarı, sertifika, provisioning profili, servis hesabı ve gerçek `.env` dosyaları repoya eklenmemelidir. EAS kimlik bilgilerini EAS/Apple'ın güvenli akışında yönetin. Proje UUID'si ve bundle identifier gizli anahtar değildir. `.gitignore` ile `.easignore` yerel/gizli dosyaları ve build çıktılarını dışlar; örnek ortam dosyaları gerçek sır içermemelidir.
+Hydra's goals are habit targets, not medical advice. Follow a healthcare professional's guidance, especially with fluid restrictions.
+
+## License
+
+Copyright (c) 2026 Emirhan Güler. All rights reserved. The source is shared for portfolio and review purposes; see [LICENSE](LICENSE).
